@@ -45,13 +45,8 @@ export function AppHeader() {
 
   return (
     <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border/60 bg-background/80 px-3 backdrop-blur-xl sm:px-4">
-      {/* Mobile sidebar toggle */}
-      <Button variant="ghost" size="icon" className="lg:hidden h-9 w-9" onClick={toggleSidebar}>
-        <Menu className="h-5 w-5" />
-      </Button>
-
-      {/* Desktop collapse toggle */}
-      <Button variant="ghost" size="icon" className="hidden lg:flex h-9 w-9" onClick={toggleSidebar}>
+      {/* Sidebar toggle — works for both mobile (slide-out) and desktop (collapse) */}
+      <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={toggleSidebar} aria-label="Toggle sidebar">
         <Menu className="h-5 w-5" />
       </Button>
 

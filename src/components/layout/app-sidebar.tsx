@@ -16,24 +16,33 @@ import { useSidebar } from "@/components/ui/sidebar"
 
 export function AppSidebar() {
   const { route, setRoute } = useUIStore()
-  const { state } = useSidebar()
+  const { state, isMobile, setOpenMobile } = useSidebar()
   const collapsed = state === "collapsed"
+
+  const handleNavigate = (id: RouteId) => {
+    setRoute(id)
+    // Close the mobile slide-out sheet after selecting a destination
+    if (isMobile) setOpenMobile(false)
+  }
 
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       {/* Brand */}
-      <div className={cn("flex h-16 items-center gap-2.5 border-b border-sidebar-border px-4", collapsed && "justify-center px-2")}>
+      <button
+        onClick={() => handleNavigate("dashboard")}
+        className={cn("flex h-16 items-center gap-2.5 border-b border-sidebar-border px-4 transition-colors hover:bg-sidebar-accent/50", collapsed && "justify-center px-2")}
+      >
         <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl gradient-brand shadow-brand">
           <Zap className="h-5 w-5 text-white" fill="white" />
           <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-sidebar" />
         </div>
         {!collapsed && (
-          <div className="min-w-0">
+          <div className="min-w-0 text-left">
             <p className="text-sm font-bold leading-tight tracking-tight">SupaBuyer</p>
             <p className="text-[10px] text-muted-foreground font-medium uppercase tracking-wider">CRM Platform</p>
           </div>
         )}
-      </div>
+      </button>
 
       {/* Nav */}
       <ScrollArea className="flex-1 px-2 py-3">
@@ -51,7 +60,7 @@ export function AppSidebar() {
                   const Icon = item.icon
                   const content = (
                     <button
-                      onClick={() => setRoute(item.id as RouteId)}
+                      onClick={() => handleNavigate(item.id as RouteId)}
                       className={cn(
                         "group relative flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-all duration-200",
                         collapsed && "justify-center px-2",
