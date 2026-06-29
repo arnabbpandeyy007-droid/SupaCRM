@@ -75,9 +75,9 @@ export function SettingsModule() {
     industry: "SaaS / B2B",
     size: "51-200",
     website: "https://supabuyer.com",
-    address: "5th Avenue, Suite 200, New York, NY 10001",
-    timezone: "America/New_York",
-    currency: "USD",
+    address: "Prestige Tech Park, Outer Ring Road, Bengaluru, Karnataka 560103",
+    timezone: "Asia/Kolkata",
+    currency: "INR",
   })
   const [mfaEnabled, setMfaEnabled] = React.useState(true)
   const [autoBackup, setAutoBackup] = React.useState(true)
@@ -210,7 +210,7 @@ export function SettingsModule() {
                   <Select value={company.currency} onValueChange={(v) => setCompany({ ...company, currency: v })}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      {["USD", "EUR", "GBP", "INR", "AUD", "JPY"].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                      {["INR", "USD", "EUR", "GBP", "AUD", "JPY"].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </div>

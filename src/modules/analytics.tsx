@@ -113,7 +113,7 @@ export function AnalyticsModule() {
 
       {/* KPI row */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard title="Total Revenue" value={formatCurrency(kpis.totalRevenue, "USD", true)} icon={DollarSign} change={12.5} changeLabel="vs prior period" gradient="brand" delay={0} />
+        <StatCard title="Total Revenue" value={formatCurrency(kpis.totalRevenue, "INR", true)} icon={DollarSign} change={12.5} changeLabel="vs prior period" gradient="brand" delay={0} />
         <StatCard title="Conversion Rate" value={formatPercent(kpis.conversionRate)} icon={Percent} change={2.4} changeLabel={`${kpis.wonDeals}/${kpis.totalDeals} deals`} gradient="amber" delay={0.05} />
         <StatCard title="Avg Deal Cycle" value={`${kpis.avgDealCycle} days`} icon={Clock} change={-8.1} changeLabel="3 days faster" gradient="violet" delay={0.1} />
         <StatCard title="Customer Growth" value={formatPercent(kpis.customerGrowthPct)} icon={TrendingUp} change={5.4} changeLabel={`${kpis.totalCustomers} total`} gradient="teal" delay={0.15} />
@@ -146,7 +146,7 @@ export function AnalyticsModule() {
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
               <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
+              <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
               <Tooltip
                 contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12, boxShadow: "0 8px 24px -8px rgba(0,0,0,0.15)" }}
                 formatter={(v: number) => formatCurrency(v)}
@@ -181,7 +181,7 @@ export function AnalyticsModule() {
                           {conversion}%
                         </Badge>
                       )}
-                      {stage.value > 0 && <span>· {formatCurrency(stage.value, "USD", true)}</span>}
+                      {stage.value > 0 && <span>· {formatCurrency(stage.value, "INR", true)}</span>}
                     </div>
                   </div>
                   <div className="relative h-9 w-full rounded-lg bg-muted/40 overflow-hidden">
@@ -328,7 +328,7 @@ export function AnalyticsModule() {
                 margin={{ top: 5, right: 10, left: 30, bottom: 0 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
+                <XAxis type="number" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
                 <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} width={80} />
                 <Tooltip
                   contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }}
@@ -363,7 +363,7 @@ export function AnalyticsModule() {
                     <span className="font-medium truncate">{p.name}</span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-semibold tabular-nums">{formatCurrency(p.revenue, "USD", true)}</span>
+                    <span className="font-semibold tabular-nums">{formatCurrency(p.revenue, "INR", true)}</span>
                     <span className="text-muted-foreground text-[10px]">{p.share}%</span>
                   </div>
                 </div>
@@ -462,8 +462,8 @@ export function AnalyticsModule() {
                   </StatusBadge>
                 </div>
                 <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
-                  <span>Spent {formatCurrency(c.spent, "USD", true)}</span>
-                  <span>Rev {formatCurrency(c.revenue, "USD", true)}</span>
+                  <span>Spent {formatCurrency(c.spent, "INR", true)}</span>
+                  <span>Rev {formatCurrency(c.revenue, "INR", true)}</span>
                 </div>
                 <div className="mt-1.5 h-1.5 w-full rounded-full bg-muted/50 overflow-hidden">
                   <div

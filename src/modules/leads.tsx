@@ -127,7 +127,7 @@ export function LeadsModule() {
         </div>
       ),
     },
-    { key: "value", header: "Est. Value", sortable: true, sortValue: (r) => r.estimatedValue, cell: (r) => <span className="text-sm font-medium tabular-nums">{formatCurrency(r.estimatedValue, "USD", true)}</span> },
+    { key: "value", header: "Est. Value", sortable: true, sortValue: (r) => r.estimatedValue, cell: (r) => <span className="text-sm font-medium tabular-nums">{formatCurrency(r.estimatedValue, "INR", true)}</span> },
     { key: "status", header: "Status", cell: (r) => <StatusBadge tone={leadStatusTone(r.status)} dot>{r.status}</StatusBadge> },
     { key: "contacted", header: "Last Contact", sortable: true, sortValue: (r) => r.lastContacted || "", cell: (r) => <span className="text-xs text-muted-foreground">{r.lastContacted ? formatRelative(r.lastContacted) : "Never"}</span> },
   ]
@@ -164,7 +164,7 @@ export function LeadsModule() {
                 <span className="text-xs font-medium text-muted-foreground">{s}</span>
                 <StatusBadge tone={leadStatusTone(s)} size="sm">{count}</StatusBadge>
               </div>
-              <p className="mt-1 text-lg font-bold tabular-nums">{formatCurrency(value, "USD", true)}</p>
+              <p className="mt-1 text-lg font-bold tabular-nums">{formatCurrency(value, "INR", true)}</p>
             </Card>
           )
         })}
@@ -184,7 +184,7 @@ export function LeadsModule() {
                 <span className="text-sm font-semibold">{col.title}</span>
                 <Badge variant="secondary" className="text-[10px] h-4 px-1.5">{col.items.length}</Badge>
               </div>
-              <span className="text-xs text-muted-foreground tabular-nums">{formatCurrency(col.items.reduce((s, l) => s + l.estimatedValue, 0), "USD", true)}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">{formatCurrency(col.items.reduce((s, l) => s + l.estimatedValue, 0), "INR", true)}</span>
             </div>
           )}
         />
@@ -250,7 +250,7 @@ function LeadCard({ lead, onDelete }: { lead: Lead; onDelete: (id: string) => vo
         </div>
       </div>
       <div className="mt-2 flex items-center justify-between">
-        <span className="text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{formatCurrency(lead.estimatedValue, "USD", true)}</span>
+        <span className="text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{formatCurrency(lead.estimatedValue, "INR", true)}</span>
         <Badge variant="outline" className="text-[9px] py-0 px-1.5">{lead.source}</Badge>
       </div>
       {(lead.city || lead.country) && (

@@ -190,7 +190,7 @@ export function QuotationsModule() {
     { key: "status", header: "Status", cell: (r) => <StatusBadge tone={quoteStatusTone(r.status)} dot>{r.status}</StatusBadge> },
     {
       key: "total", header: "Total", sortable: true, sortValue: (r) => r.total,
-      cell: (r) => <span className="text-sm font-semibold tabular-nums">{formatCurrency(r.total, "USD", true)}</span>,
+      cell: (r) => <span className="text-sm font-semibold tabular-nums">{formatCurrency(r.total, "INR", true)}</span>,
     },
     {
       key: "validUntil", header: "Valid Until", sortable: true, sortValue: (r) => r.validUntil || "",
@@ -218,7 +218,7 @@ export function QuotationsModule() {
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard title="Total Quotations" value={stats.total} icon={FileText} subtitle="All time" gradient="brand" delay={0} />
-        <StatCard title="Accepted Value" value={formatCurrency(stats.acceptedValue, "USD", true)} icon={DollarSign} subtitle="Won quotes" gradient="teal" delay={0.05} />
+        <StatCard title="Accepted Value" value={formatCurrency(stats.acceptedValue, "INR", true)} icon={DollarSign} subtitle="Won quotes" gradient="teal" delay={0.05} />
         <StatCard title="Pending" value={stats.pending} icon={Clock} subtitle="Draft + Sent" gradient="amber" delay={0.1} />
         <StatCard title="Conversion Rate" value={formatPercent(stats.conversion, 1)} icon={TrendingUp} subtitle="Accepted / total" gradient="violet" delay={0.15} />
       </div>
@@ -506,7 +506,7 @@ function CreateQuotationDialog({
           discount: discountAmt,
           tax: taxAmt,
           total,
-          currency: "USD",
+          currency: "INR",
           validUntil: new Date(validUntil).toISOString(),
           terms,
           notes,
@@ -585,7 +585,7 @@ function CreateQuotationDialog({
                             {products.map((pp) => (
                               <SelectItem key={pp.id} value={pp.id}>
                                 <span className="truncate">{pp.name}</span>
-                                <span className="text-[10px] text-muted-foreground ml-1">{formatCurrency(pp.price, "USD", true)}</span>
+                                <span className="text-[10px] text-muted-foreground ml-1">{formatCurrency(pp.price, "INR", true)}</span>
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -598,7 +598,7 @@ function CreateQuotationDialog({
                           className="h-8 text-xs text-right"
                         />
                       </div>
-                      <div className="col-span-3 text-right text-sm font-medium tabular-nums">{formatCurrency(amount, "USD", true)}</div>
+                      <div className="col-span-3 text-right text-sm font-medium tabular-nums">{formatCurrency(amount, "INR", true)}</div>
                       <div className="col-span-1 text-right">
                         <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeItem(idx)}>
                           <X className="h-3.5 w-3.5" />

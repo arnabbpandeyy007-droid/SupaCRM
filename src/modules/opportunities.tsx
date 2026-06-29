@@ -122,10 +122,10 @@ export function OpportunitiesModule() {
 
       {/* KPI cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard title="Open Pipeline" value={formatCurrency(totalPipeline, "USD", true)} icon={Target} gradient="brand" subtitle={`${activeOpps.length} active deals`} />
-        <StatCard title="Weighted Forecast" value={formatCurrency(weightedPipeline, "USD", true)} icon={TrendingUp} gradient="amber" subtitle="Based on probability" />
-        <StatCard title="Won This Period" value={formatCurrency(totalWon, "USD", true)} icon={Trophy} gradient="violet" subtitle={`${wonOpps.length} deals won`} />
-        <StatCard title="Avg Deal Size" value={formatCurrency(avgDeal, "USD", true)} icon={DollarSign} gradient="teal" subtitle="Closed won average" />
+        <StatCard title="Open Pipeline" value={formatCurrency(totalPipeline, "INR", true)} icon={Target} gradient="brand" subtitle={`${activeOpps.length} active deals`} />
+        <StatCard title="Weighted Forecast" value={formatCurrency(weightedPipeline, "INR", true)} icon={TrendingUp} gradient="amber" subtitle="Based on probability" />
+        <StatCard title="Won This Period" value={formatCurrency(totalWon, "INR", true)} icon={Trophy} gradient="violet" subtitle={`${wonOpps.length} deals won`} />
+        <StatCard title="Avg Deal Size" value={formatCurrency(avgDeal, "INR", true)} icon={DollarSign} gradient="teal" subtitle="Closed won average" />
       </div>
 
       {loading ? (
@@ -144,7 +144,7 @@ export function OpportunitiesModule() {
                 <span className="text-sm font-semibold">{col.title}</span>
                 <Badge variant="secondary" className="text-[10px] h-4 px-1.5">{col.items.length}</Badge>
               </div>
-              <span className="text-xs text-muted-foreground tabular-nums">{formatCurrency(col.items.reduce((s, o) => s + o.value, 0), "USD", true)}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">{formatCurrency(col.items.reduce((s, o) => s + o.value, 0), "INR", true)}</span>
             </div>
           )}
         />
@@ -177,7 +177,7 @@ function DealCard({ opp, onDelete }: { opp: Opportunity; onDelete: (id: string) 
       )}
       <div className="mt-2 flex items-center justify-between">
         <span className={cn("text-base font-bold tabular-nums", isWon ? "text-emerald-600 dark:text-emerald-400" : isLost ? "text-rose-500 line-through" : "")}>
-          {formatCurrency(opp.value, "USD", true)}
+          {formatCurrency(opp.value, "INR", true)}
         </span>
         <Badge variant="outline" className="text-[9px] py-0 px-1.5">{opp.type}</Badge>
       </div>

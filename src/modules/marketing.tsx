@@ -181,8 +181,8 @@ export function MarketingModule() {
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard title="Active Campaigns" value={stats.active} icon={Megaphone} subtitle="Live across channels" gradient="brand" delay={0} />
-        <StatCard title="Total Spent" value={formatCurrency(stats.totalSpent, "USD", true)} icon={DollarSign} subtitle="Across all campaigns" gradient="amber" delay={0.05} />
-        <StatCard title="Total Revenue" value={formatCurrency(stats.totalRevenue, "USD", true)} icon={TrendingUp} change={stats.totalRevenue > 0 ? 18.4 : 0} changeLabel="attributed" gradient="teal" delay={0.1} />
+        <StatCard title="Total Spent" value={formatCurrency(stats.totalSpent, "INR", true)} icon={DollarSign} subtitle="Across all campaigns" gradient="amber" delay={0.05} />
+        <StatCard title="Total Revenue" value={formatCurrency(stats.totalRevenue, "INR", true)} icon={TrendingUp} change={stats.totalRevenue > 0 ? 18.4 : 0} changeLabel="attributed" gradient="teal" delay={0.1} />
         <StatCard title="Avg ROI" value={formatPercent(stats.avgROI, 0)} icon={Target} subtitle="Return on spend" gradient="violet" delay={0.15} />
       </div>
 
@@ -202,7 +202,7 @@ export function MarketingModule() {
               <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={chartData} layout="vertical" margin={{ top: 0, right: 16, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" horizontal={false} />
-                  <XAxis type="number" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => `$${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v}`} />
+                  <XAxis type="number" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
                   <YAxis type="category" dataKey="name" tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} width={140} />
                   <Tooltip
                     cursor={{ fill: "oklch(0.9 0 0 / 0.3)" }}
@@ -455,7 +455,7 @@ function CampaignCard({
         <div className="flex items-center justify-between text-[11px]">
           <span className="text-muted-foreground">Budget</span>
           <span className={cn("font-medium tabular-nums", overBudget && "text-rose-600 dark:text-rose-400")}>
-            {formatCurrency(campaign.spent, "USD", true)} / {formatCurrency(campaign.budget, "USD", true)}
+            {formatCurrency(campaign.spent, "INR", true)} / {formatCurrency(campaign.budget, "INR", true)}
           </span>
         </div>
         <Progress
@@ -477,7 +477,7 @@ function CampaignCard({
         <div>
           <p className="text-[9px] uppercase tracking-wide text-muted-foreground">Revenue</p>
           <p className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-            {formatCurrency(campaign.revenue, "USD", true)}
+            {formatCurrency(campaign.revenue, "INR", true)}
           </p>
         </div>
         <div className="text-right">

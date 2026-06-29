@@ -1,14 +1,24 @@
 // SupaBuyer CRM — Formatting & shared helpers
 import { format, formatDistanceToNow, isToday, isYesterday, isTomorrow, isPast } from "date-fns";
 
-export function formatCurrency(value: number, currency = "USD", compact = false): string {
-  if (compact && Math.abs(value) >= 1000) {
+export function formatCurrency(value: number, currency = "INR", compact = false): string {
+  // Indian numbering: ₹1,00,000 (lakh), ₹1,00,00,000 (crore)
+  if (compact) {
     const symbols: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", INR: "₹" };
-    const sym = symbols[currency] || "";
-    if (Math.abs(value) >= 1_000_000) return `${sym}${(value / 1_000_000).toFixed(1)}M`;
-    if (Math.abs(value) >= 1_000) return `${sym}${(value / 1_000).toFixed(1)}K`;
+    const sym = symbols[currency] ?? (currency === "INR" ? "₹" : "");
+    const abs = Math.abs(value);
+    if (currency === "INR") {
+      if (abs >= 1_00_00_000) return `${sym}${(value / 1_00_00_000).toFixed(2)}Cr`;
+      if (abs >= 1_00_000) return `${sym}${(value / 1_00_000).toFixed(2)}L`;
+      if (abs >= 1_000) return `${sym}${(value / 1_000).toFixed(1)}K`;
+      return `${sym}${Math.round(value)}`;
+    }
+    // Western currencies keep M/K
+    if (abs >= 1_000_000) return `${sym}${(value / 1_000_000).toFixed(1)}M`;
+    if (abs >= 1_000) return `${sym}${(value / 1_000).toFixed(1)}K`;
   }
-  return new Intl.NumberFormat("en-US", {
+  const locale = currency === "INR" ? "en-IN" : "en-US";
+  return new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
     maximumFractionDigits: 0,

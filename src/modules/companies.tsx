@@ -185,7 +185,7 @@ export function CompaniesModule() {
       key: "annualRevenue", header: "Annual Revenue", sortable: true, sortValue: (r) => r.annualRevenue || 0,
       cell: (r) => (
         <span className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-          {r.annualRevenue ? formatCurrency(r.annualRevenue, "USD", true) : "—"}
+          {r.annualRevenue ? formatCurrency(r.annualRevenue, "INR", true) : "—"}
         </span>
       ),
     },
@@ -226,7 +226,7 @@ export function CompaniesModule() {
         <StatCard title="Total Companies" value={totalCompanies} icon={Building2} subtitle={`${industries.length} industries`} gradient="brand" delay={0} />
         <StatCard title="Industries" value={industries.length} icon={Briefcase} subtitle="Diverse portfolio" gradient="violet" delay={0.05} />
         <StatCard title="Total Employees" value={formatNumber(totalEmployees, true)} icon={Users} subtitle="Across all companies" gradient="teal" delay={0.1} />
-        <StatCard title="Total Revenue" value={formatCurrency(totalRevenue, "USD", true)} icon={DollarSign} change={8.6} changeLabel="vs last qtr" gradient="amber" delay={0.15} />
+        <StatCard title="Total Revenue" value={formatCurrency(totalRevenue, "INR", true)} icon={DollarSign} change={8.6} changeLabel="vs last qtr" gradient="amber" delay={0.15} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

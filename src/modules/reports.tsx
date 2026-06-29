@@ -366,7 +366,7 @@ function GenerateDialog({
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
               <XAxis dataKey="label" tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
+              <YAxis tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
               <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} formatter={(v: number) => formatCurrency(v)} />
               <Area type="monotone" dataKey="revenue" stroke="oklch(0.62 0.15 162)" strokeWidth={2.5} fill="url(#rptRev)" />
               <Area type="monotone" dataKey="target" stroke="oklch(0.75 0.16 80)" strokeWidth={2} strokeDasharray="5 5" fill="none" />
@@ -383,7 +383,7 @@ function GenerateDialog({
               margin={{ top: 5, right: 10, left: 30, bottom: 0 }}
             >
               <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" horizontal={false} />
-              <XAxis type="number" tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
+              <XAxis type="number" tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
               <YAxis type="category" dataKey="name" tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} width={80} />
               <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} formatter={(v: number) => formatCurrency(v)} />
               <Bar dataKey="revenue" radius={[0, 6, 6, 0]} maxBarSize={24}>
@@ -425,7 +425,7 @@ function GenerateDialog({
             <BarChart data={data.productSales.slice(0, 8)} margin={{ top: 5, right: 5, left: -10, bottom: 30 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
               <XAxis dataKey="name" tick={{ fontSize: 9 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} interval={0} angle={-30} textAnchor="end" height={50} />
-              <YAxis tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
+              <YAxis tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
               <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} formatter={(v: number) => formatCurrency(v)} />
               <Bar dataKey="revenue" radius={[6, 6, 0, 0]} maxBarSize={40}>
                 {data.productSales.slice(0, 8).map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
@@ -458,7 +458,7 @@ function GenerateDialog({
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
               <XAxis dataKey="label" tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
+              <YAxis tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
               <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} formatter={(v: number) => formatCurrency(v)} />
               <Area type="monotone" dataKey="revenue" stroke="oklch(0.62 0.15 162)" strokeWidth={2.5} fill="url(#rptFc)" />
               <Area type="monotone" dataKey="target" stroke="oklch(0.75 0.16 80)" strokeWidth={2} strokeDasharray="5 5" fill="none" />

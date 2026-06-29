@@ -141,7 +141,7 @@ export function ProductsModule() {
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard title="Total Products" value={formatNumber(stats.total)} icon={Boxes} subtitle="In catalog" gradient="brand" delay={0} />
-        <StatCard title="Inventory Value" value={formatCurrency(stats.inventoryValue, "USD", true)} icon={DollarSign} subtitle="At retail price" gradient="amber" delay={0.05} />
+        <StatCard title="Inventory Value" value={formatCurrency(stats.inventoryValue, "INR", true)} icon={DollarSign} subtitle="At retail price" gradient="amber" delay={0.05} />
         <StatCard title="Low Stock" value={stats.lowStock} icon={AlertTriangle} subtitle="At or below reorder" gradient="rose" delay={0.1} />
         <StatCard title="Avg Margin" value={formatPercent(stats.avgMargin, 1)} icon={Percent} subtitle="Across catalog" gradient="teal" delay={0.15} />
       </div>

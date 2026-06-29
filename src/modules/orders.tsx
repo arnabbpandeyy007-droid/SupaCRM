@@ -195,7 +195,7 @@ export function OrdersModule() {
     { key: "status", header: "Status", cell: (r) => <StatusBadge tone={orderStatusTone(r.status)} dot>{r.status}</StatusBadge> },
     {
       key: "total", header: "Total", sortable: true, sortValue: (r) => r.total,
-      cell: (r) => <span className="text-sm font-semibold tabular-nums">{formatCurrency(r.total, "USD", true)}</span>,
+      cell: (r) => <span className="text-sm font-semibold tabular-nums">{formatCurrency(r.total, "INR", true)}</span>,
     },
     {
       key: "deliveryDate", header: "Delivery Date", sortable: true, sortValue: (r) => r.deliveryDate || "",
@@ -232,8 +232,8 @@ export function OrdersModule() {
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard title="Total Orders" value={stats.total} icon={ShoppingCart} subtitle="All time" gradient="brand" delay={0} />
         <StatCard title="Delivered" value={stats.delivered} icon={CheckCircle2} subtitle="Fulfilled orders" gradient="teal" delay={0.05} />
-        <StatCard title="Pending Value" value={formatCurrency(stats.pendingValue, "USD", true)} icon={Package} subtitle="In progress" gradient="amber" delay={0.1} />
-        <StatCard title="Total Order Value" value={formatCurrency(stats.totalValue, "USD", true)} icon={DollarSign} subtitle="Excl. cancelled" gradient="violet" delay={0.15} />
+        <StatCard title="Pending Value" value={formatCurrency(stats.pendingValue, "INR", true)} icon={Package} subtitle="In progress" gradient="amber" delay={0.1} />
+        <StatCard title="Total Order Value" value={formatCurrency(stats.totalValue, "INR", true)} icon={DollarSign} subtitle="Excl. cancelled" gradient="violet" delay={0.15} />
       </div>
 
       {/* Status tabs */}
@@ -513,7 +513,7 @@ function CreateOrderDialog({
           subtotal,
           tax: taxAmt,
           total,
-          currency: "USD",
+          currency: "INR",
           deliveryDate: new Date(deliveryDate).toISOString(),
           items: JSON.stringify(lineItems),
           notes,
@@ -592,7 +592,7 @@ function CreateOrderDialog({
                             {products.map((pp) => (
                               <SelectItem key={pp.id} value={pp.id}>
                                 <span className="truncate">{pp.name}</span>
-                                <span className="text-[10px] text-muted-foreground ml-1">{formatCurrency(pp.price, "USD", true)} · {pp.stock} in stock</span>
+                                <span className="text-[10px] text-muted-foreground ml-1">{formatCurrency(pp.price, "INR", true)} · {pp.stock} in stock</span>
                               </SelectItem>
                             ))}
                           </SelectContent>
@@ -610,7 +610,7 @@ function CreateOrderDialog({
                           className="h-8 text-xs text-right"
                         />
                       </div>
-                      <div className="col-span-3 text-right text-sm font-medium tabular-nums">{formatCurrency(amount, "USD", true)}</div>
+                      <div className="col-span-3 text-right text-sm font-medium tabular-nums">{formatCurrency(amount, "INR", true)}</div>
                       <div className="col-span-1 text-right">
                         <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => removeItem(idx)}>
                           <X className="h-3.5 w-3.5" />

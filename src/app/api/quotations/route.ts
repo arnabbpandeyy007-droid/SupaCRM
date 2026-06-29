@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
         discount: Number(body.discount) || 0,
         tax: Number(body.tax) || 0,
         total: Number(body.total) || 0,
-        currency: body.currency || "USD",
+        currency: body.currency || "INR",
         validUntil: body.validUntil || null,
         terms: body.terms || null,
         notes: body.notes || null,

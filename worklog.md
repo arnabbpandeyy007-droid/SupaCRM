@@ -347,3 +347,23 @@ Work Log:
 Stage Summary:
 - Sidebar nav now scrolls fully on both desktop and mobile — all 24 nav items reachable.
 - App-shell layout: fixed header, fixed sidebar, independent content scroll, pinned footer (premium SaaS pattern).
+
+---
+Task ID: 17
+Agent: main
+Task: Convert all currency values to INR (₹) with Indian numbering
+
+Work Log:
+- Updated formatCurrency (src/lib/format.ts): default currency now "INR"; compact mode uses Indian notation — ₹X.XXL for lakhs (≥1,00,000), ₹X.XXCr for crores (≥1,00,00,000), ₹X.XK for thousands; full mode uses en-IN locale (₹1,00,000 grouping).
+- Bulk-replaced all hardcoded "USD" → "INR" across 14 source files (modules + API routes).
+- Replaced 8 chart axis tick formatters (`$${v/1000}k`) with Indian notation (`₹${(v/100000).toFixed(0)}L` / `₹${(v/1000).toFixed(0)}K`) in dashboard, analytics, reports, marketing.
+- Updated AI chat route: all `$${X.toLocaleString()}` → `₹${X.toLocaleString("en-IN")}` (7 occurrences) so AI responses show ₹ with Indian digit grouping.
+- Updated seed (prisma/seed.ts) to INR scale: products ₹2K-2L, lead est. value ₹50K-50L, customer LTV ₹5L-5Cr (by segment), annual revenue ₹50L-50Cr, opportunity value ₹1L-1Cr, campaign budgets ₹5L-60L & revenue up to ₹14.5Cr. Localized cities to Indian metros (Mumbai, Bengaluru, Delhi NCR, Pune, Hyderabad, Chennai, Gurugram, Ahmedabad) and phone format to +91.
+- Updated dashboard/analytics/reports APIs: monthly target ₹3.5-4Cr, team quota ₹50L.
+- Re-seeded database — all 48 leads, 32 customers, 36 opportunities now in INR.
+- Settings module: default company currency INR, address Bengaluru, timezone Asia/Kolkata; currency dropdown reordered INR-first.
+
+Stage Summary:
+- All monetary values across the CRM now display in ₹ with proper Indian numbering (lakhs/crores).
+- Verified via Agent Browser: dashboard KPIs show ₹2.77Cr pipeline, ₹11.45Cr revenue, ₹2.36Cr/₹4.00Cr monthly target; chart axes show ₹100L/₹200L; team performance ₹66.50L; Leads/Opportunities show ₹X.XXL/₹X.XXCr; AI assistant responds "₹7,41,08,584" with Indian digit grouping.
+- Lint: 0 errors.

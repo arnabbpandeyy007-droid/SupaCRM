@@ -120,8 +120,8 @@ export function DashboardModule() {
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard title="Total Revenue" value={formatCurrency(kpis.totalRevenue, "USD", true)} icon={DollarSign} change={12.5} changeLabel="vs last quarter" gradient="brand" delay={0} />
-        <StatCard title="Pipeline Value" value={formatCurrency(kpis.pipelineValue, "USD", true)} icon={Target} change={8.2} changeLabel="vs last month" gradient="amber" delay={0.05} />
+        <StatCard title="Total Revenue" value={formatCurrency(kpis.totalRevenue, "INR", true)} icon={DollarSign} change={12.5} changeLabel="vs last quarter" gradient="brand" delay={0} />
+        <StatCard title="Pipeline Value" value={formatCurrency(kpis.pipelineValue, "INR", true)} icon={Target} change={8.2} changeLabel="vs last month" gradient="amber" delay={0.05} />
         <StatCard title="Win Rate" value={formatPercent(kpis.winRate, 0)} icon={Trophy} change={3.1} changeLabel={`${kpis.wonDeals}/${kpis.totalDeals} deals`} gradient="violet" delay={0.1} />
         <StatCard title="Active Customers" value={formatNumber(kpis.activeCustomers)} icon={Users} change={5.4} changeLabel="vs last month" gradient="teal" delay={0.15} />
       </div>
@@ -163,7 +163,7 @@ export function DashboardModule() {
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
+                <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
                 <Tooltip
                   contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12, boxShadow: "0 8px 24px -8px rgba(0,0,0,0.15)" }}
                   formatter={(v: number) => formatCurrency(v)}
@@ -204,9 +204,9 @@ export function DashboardModule() {
               </div>
             </div>
             <div className="mt-3 w-full space-y-1 text-center">
-              <p className="text-sm font-semibold">{formatCurrency(kpis.monthRevenue, "USD", true)} / {formatCurrency(kpis.monthlyTarget, "USD", true)}</p>
+              <p className="text-sm font-semibold">{formatCurrency(kpis.monthRevenue, "INR", true)} / {formatCurrency(kpis.monthlyTarget, "INR", true)}</p>
               <p className="text-xs text-muted-foreground">
-                {kpis.monthlyAttainment >= 100 ? "🎉 Target exceeded!" : `${formatCurrency(kpis.monthlyTarget - kpis.monthRevenue, "USD", true)} to go`}
+                {kpis.monthlyAttainment >= 100 ? "🎉 Target exceeded!" : `${formatCurrency(kpis.monthlyTarget - kpis.monthRevenue, "INR", true)} to go`}
               </p>
             </div>
           </CardContent>
@@ -226,7 +226,7 @@ export function DashboardModule() {
               <BarChart data={data.pipelineByStage} margin={{ top: 5, right: 5, left: -15, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
                 <XAxis dataKey="stage" tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} interval={0} angle={-15} textAnchor="end" height={50} />
-                <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => `$${v / 1000}k`} />
+                <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
                 <Tooltip
                   contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }}
                   formatter={(v: number) => formatCurrency(v)}
@@ -383,7 +383,7 @@ export function DashboardModule() {
                         <p className="text-[10px] text-muted-foreground truncate">{m.role}</p>
                       </div>
                       <div className="text-right">
-                        <p className="text-xs font-semibold tabular-nums">{formatCurrency(m.revenue, "USD", true)}</p>
+                        <p className="text-xs font-semibold tabular-nums">{formatCurrency(m.revenue, "INR", true)}</p>
                         <p className="text-[10px] text-muted-foreground">{m.attainment}% of quota</p>
                       </div>
                     </div>

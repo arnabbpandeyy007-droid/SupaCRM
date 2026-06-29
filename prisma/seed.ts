@@ -26,8 +26,8 @@ const industries = ["Technology", "Manufacturing", "Healthcare", "Finance", "Ret
 const sources = ["Website", "Referral", "Cold Call", "LinkedIn", "Event", "Email Campaign", "Google Ads", "Trade Show", "Partner"];
 const leadStages = ["New", "Contacted", "Qualified", "Proposal", "Negotiation"];
 const dealStages = ["Prospecting", "Qualification", "Proposal", "Negotiation", "Closed Won", "Closed Lost"];
-const countries = ["United States", "United Kingdom", "India", "Germany", "Singapore", "Canada", "Australia", "UAE"];
-const cities = ["New York", "London", "Mumbai", "Berlin", "Singapore", "Toronto", "Sydney", "Dubai"];
+const countries = ["India", "India", "India", "United States", "United Kingdom", "Singapore", "UAE", "Australia"];
+const cities = ["Mumbai", "Bengaluru", "Delhi NCR", "Pune", "Hyderabad", "Chennai", "Gurugram", "Ahmedabad", "Singapore", "London", "Dubai", "Sydney"];
 const categories = ["Software", "Hardware", "Services", "Consulting", "Subscription", "Support"];
 const segments = ["Enterprise", "SMB", "Startup", "VIP"];
 const productNames = [
@@ -67,7 +67,7 @@ async function main() {
   // ---- Products ----
   const products = [];
   for (const p of productNames) {
-    const price = randFloat(49, 4999);
+    const price = randFloat(2000, 200000);
     const cost = Math.round(price * randFloat(0.3, 0.6) * 100) / 100;
     const product = await db.product.create({
       data: {
@@ -104,14 +104,14 @@ async function main() {
         firstName: fn,
         lastName: ln,
         email: `${fn.toLowerCase()}.${ln.toLowerCase()}@${company.split(" ")[0].toLowerCase()}.com`,
-        phone: `+1 ${randInt(200, 999)}-${randInt(200, 999)}-${randInt(1000, 9999)}`,
+        phone: `+91 ${randInt(70, 99)}${randInt(100, 999)}${randInt(10000, 99999)}`,
         company,
         title: rand(["CTO", "VP Sales", "Procurement Manager", "CEO", "Head of Operations", "IT Director", "Marketing Lead"]),
         source: rand(sources),
         status: stage,
         score,
-        estimatedValue: randInt(5000, 250000),
-        currency: "USD",
+        estimatedValue: randInt(50000, 5000000),
+        currency: "INR",
         ownerId: owner.id,
         tags: rand([["hot"], ["enterprise"], ["smb"], ["priority"], ["follow-up"], []]).join(","),
         industry: rand(industries),
@@ -139,18 +139,18 @@ async function main() {
   for (let i = 0; i < customerCount; i++) {
     const company = rand(companies) + (i > 15 ? " " + rand(["Inc", "Ltd", "GmbH", "Pvt Ltd"]) : "");
     const segment = rand(segments);
-    const ltv = segment === "Enterprise" ? randInt(100000, 2000000) : segment === "VIP" ? randInt(50000, 500000) : segment === "SMB" ? randInt(5000, 80000) : randInt(1000, 25000);
+    const ltv = segment === "Enterprise" ? randInt(5000000, 50000000) : segment === "VIP" ? randInt(2000000, 20000000) : segment === "SMB" ? randInt(200000, 3000000) : randInt(50000, 800000);
     const owner = rand(owners);
     const customer = await db.customer.create({
       data: {
         name: company,
         type: "Company",
         email: `info@${company.split(" ")[0].toLowerCase()}.com`,
-        phone: `+1 ${randInt(200, 999)}-${randInt(200, 999)}-${randInt(1000, 9999)}`,
+        phone: `+91 ${randInt(70, 99)}${randInt(100, 999)}${randInt(10000, 99999)}`,
         website: `https://${company.split(" ")[0].toLowerCase()}.com`,
         industry: rand(industries),
         employees: randInt(10, 5000),
-        annualRevenue: randInt(500000, 50000000),
+        annualRevenue: randInt(5000000, 500000000),
         gstNumber: i % 3 === 0 ? `GST${randInt(10000000, 99999999)}X1Z` : null,
         billingAddress: `${randInt(100, 999)} ${rand(["Market", "Main", "Oak", "Park", "Commerce"])} St, ${rand(cities)}`,
         country: rand(countries),
@@ -159,7 +159,7 @@ async function main() {
         segment,
         healthScore: randInt(35, 98),
         lifetimeValue: ltv,
-        currency: "USD",
+        currency: "INR",
         ownerId: owner.id,
         tags: rand(["key-account", "growth", "at-risk", ""]),
         notes: rand([
@@ -184,8 +184,8 @@ async function main() {
           firstName: fn,
           lastName: ln,
           email: `${fn.toLowerCase()}.${ln.toLowerCase()}@${company.split(" ")[0].toLowerCase()}.com`,
-          phone: `+1 ${randInt(200, 999)}-${randInt(200, 999)}-${randInt(1000, 9999)}`,
-          mobile: `+1 ${randInt(200, 999)}-${randInt(200, 999)}-${randInt(1000, 9999)}`,
+          phone: `+91 ${randInt(70, 99)}${randInt(100, 999)}${randInt(10000, 99999)}`,
+          mobile: `+91 ${randInt(70, 99)}${randInt(100, 999)}${randInt(10000, 99999)}`,
           title: rand(["CEO", "CFO", "CTO", "VP Operations", "Procurement Head", "IT Manager", "Finance Director"]),
           department: rand(["Executive", "Operations", "IT", "Finance", "Procurement", "Sales"]),
           linkedin: `https://linkedin.com/in/${fn.toLowerCase()}-${ln.toLowerCase()}`,
@@ -205,13 +205,13 @@ async function main() {
     const stage = rand(dealStages);
     const prob = stage === "Closed Won" ? 100 : stage === "Closed Lost" ? 0 : stage === "Negotiation" ? randInt(70, 90) : stage === "Proposal" ? randInt(45, 70) : stage === "Qualification" ? randInt(20, 45) : randInt(5, 25);
     const owner = rand(owners);
-    const value = randInt(5000, 350000);
+    const value = randInt(100000, 10000000);
     const opp = await db.opportunity.create({
       data: {
         title: `${rand(["Enterprise License", "Platform Upgrade", "Annual Subscription", "Custom Solution", "Multi-seat Deal", "Renewal + Expansion"])} — ${customer.name}`,
         customerId: customer.id,
         value,
-        currency: "USD",
+        currency: "INR",
         stage,
         probability: prob,
         expectedClose: daysAhead(randInt(-10, 90)),
@@ -255,7 +255,7 @@ async function main() {
         discount,
         tax,
         total: subtotal - discount + tax,
-        currency: "USD",
+        currency: "INR",
         validUntil: daysAhead(30),
         terms: "Net 30. Payment due within 30 days of invoice. Prices valid for 30 days.",
         notes: "Thank you for choosing SupaBuyer.",
@@ -288,7 +288,7 @@ async function main() {
         subtotal,
         tax,
         total: subtotal + tax,
-        currency: "USD",
+        currency: "INR",
         deliveryDate: daysAhead(randInt(-5, 20)),
         items: JSON.stringify(items),
         ownerId: rand(owners).id,
@@ -383,13 +383,13 @@ async function main() {
 
   // ---- Campaigns ----
   const campaignData = [
-    { name: "Q4 Enterprise Outreach", type: "Email", status: "Active", budget: 25000, spent: 18200, impressions: 145000, clicks: 8200, leads: 312, conversions: 48, revenue: 480000 },
-    { name: "Black Friday Promo", type: "Multi-channel", status: "Completed", budget: 40000, spent: 38500, impressions: 520000, clicks: 28000, leads: 1240, conversions: 186, revenue: 920000 },
-    { name: "Webinar Series — AI in Sales", type: "Email", status: "Active", budget: 12000, spent: 7800, impressions: 88000, clicks: 5400, leads: 210, conversions: 32, revenue: 160000 },
-    { name: "Referral Program 2024", type: "Email", status: "Active", budget: 8000, spent: 3200, impressions: 42000, clicks: 2100, leads: 88, conversions: 24, revenue: 145000 },
-    { name: "WhatsApp Broadcast — Renewals", type: "WhatsApp", status: "Scheduled", budget: 5000, spent: 0, impressions: 0, clicks: 0, leads: 0, conversions: 0, revenue: 0 },
-    { name: "LinkedIn ABM — Fortune 500", type: "Social", status: "Active", budget: 35000, spent: 21000, impressions: 95000, clicks: 4100, leads: 145, conversions: 28, revenue: 680000 },
-    { name: "Product Launch — SupaBuyer v3", type: "Multi-channel", status: "Completed", budget: 60000, spent: 58000, impressions: 880000, clicks: 52000, leads: 2100, conversions: 312, revenue: 1450000 },
+    { name: "Q4 Enterprise Outreach", type: "Email", status: "Active", budget: 2500000, spent: 1820000, impressions: 145000, clicks: 8200, leads: 312, conversions: 48, revenue: 48000000 },
+    { name: "Black Friday Promo", type: "Multi-channel", status: "Completed", budget: 4000000, spent: 3850000, impressions: 520000, clicks: 28000, leads: 1240, conversions: 186, revenue: 92000000 },
+    { name: "Webinar Series — AI in Sales", type: "Email", status: "Active", budget: 1200000, spent: 780000, impressions: 88000, clicks: 5400, leads: 210, conversions: 32, revenue: 16000000 },
+    { name: "Referral Program 2024", type: "Email", status: "Active", budget: 800000, spent: 320000, impressions: 42000, clicks: 2100, leads: 88, conversions: 24, revenue: 14500000 },
+    { name: "WhatsApp Broadcast — Renewals", type: "WhatsApp", status: "Scheduled", budget: 500000, spent: 0, impressions: 0, clicks: 0, leads: 0, conversions: 0, revenue: 0 },
+    { name: "LinkedIn ABM — Fortune 500", type: "Social", status: "Active", budget: 3500000, spent: 2100000, impressions: 95000, clicks: 4100, leads: 145, conversions: 28, revenue: 68000000 },
+    { name: "Product Launch — SupaBuyer v3", type: "Multi-channel", status: "Completed", budget: 6000000, spent: 5800000, impressions: 880000, clicks: 52000, leads: 2100, conversions: 312, revenue: 145000000 },
   ];
   for (const c of campaignData) {
     await db.campaign.create({

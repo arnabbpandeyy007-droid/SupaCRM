@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
         subtotal: Number(body.subtotal) || 0,
         tax: Number(body.tax) || 0,
         total: Number(body.total) || 0,
-        currency: body.currency || "USD",
+        currency: body.currency || "INR",
         deliveryDate: body.deliveryDate || null,
         items: body.items || "[]",
         ownerId: body.ownerId || "u1",

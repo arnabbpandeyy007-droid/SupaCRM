@@ -37,7 +37,7 @@ export async function GET(request: Request) {
         return cd.getMonth() === d.getMonth() && cd.getFullYear() === d.getFullYear();
       })
       .reduce((s, o) => s + o.value, 0);
-    const target = 380000 + Math.round(Math.random() * 60000);
+    const target = 35000000 + Math.round(Math.random() * 5000000);
     revenueTrend.push({ label, revenue, target, deals: monthWon.length, pipeline: monthPipeline });
   }
 
@@ -115,7 +115,7 @@ export async function GET(request: Request) {
     const ownerOpps = opportunities.filter((op) => op.ownerId === o.id);
     const won = ownerOpps.filter((op) => op.stage === "Closed Won");
     const revenue = won.reduce((s, op) => s + op.value, 0);
-    const quota = 500000;
+    const quota = 5000000;
     return {
       ...o,
       deals: ownerOpps.length,

@@ -31,7 +31,7 @@ export async function GET(request: Request) {
     revenueByMonth.push({
       label: d.toLocaleString("en-US", { month: "short", year: "2-digit" }),
       revenue: monthWon.reduce((s, o) => s + o.value, 0),
-      target: 380000 + Math.round(Math.random() * 60000),
+      target: 35000000 + Math.round(Math.random() * 5000000),
       deals: monthWon.length,
     });
   }

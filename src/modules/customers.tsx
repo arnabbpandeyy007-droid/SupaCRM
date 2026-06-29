@@ -177,7 +177,7 @@ export function CustomersModule() {
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard title="Active Customers" value={activeCount} icon={Users} subtitle={`${customers.length} total`} gradient="brand" delay={0} />
-        <StatCard title="Total LTV" value={formatCurrency(totalLTV, "USD", true)} icon={DollarSign} change={12.4} changeLabel="vs last qtr" gradient="amber" delay={0.05} />
+        <StatCard title="Total LTV" value={formatCurrency(totalLTV, "INR", true)} icon={DollarSign} change={12.4} changeLabel="vs last qtr" gradient="amber" delay={0.05} />
         <StatCard title="Avg Health Score" value={avgHealth} icon={HeartPulse} subtitle="out of 100" gradient="teal" delay={0.1} />
         <StatCard title="At-Risk Accounts" value={atRiskCount} icon={AlertTriangle} subtitle="Health < 50" gradient="rose" delay={0.15} />
       </div>
@@ -354,7 +354,7 @@ function CustomerCard({
             <div className="rounded-lg bg-muted/40 p-2">
               <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Lifetime Value</p>
               <p className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                {formatCurrency(customer.lifetimeValue, "USD", true)}
+                {formatCurrency(customer.lifetimeValue, "INR", true)}
               </p>
             </div>
             <div className="rounded-lg bg-muted/40 p-2">
@@ -466,7 +466,7 @@ function CustomerDetailSheet({
             <div className="relative mt-5 grid grid-cols-3 gap-2">
               <div className="rounded-xl bg-white/15 backdrop-blur-sm p-2.5">
                 <p className="text-[10px] uppercase tracking-wide text-white/70">LTV</p>
-                <p className="text-sm font-bold">{formatCurrency(customer.lifetimeValue, "USD", true)}</p>
+                <p className="text-sm font-bold">{formatCurrency(customer.lifetimeValue, "INR", true)}</p>
               </div>
               <div className="rounded-xl bg-white/15 backdrop-blur-sm p-2.5">
                 <p className="text-[10px] uppercase tracking-wide text-white/70">Health</p>
@@ -474,7 +474,7 @@ function CustomerDetailSheet({
               </div>
               <div className="rounded-xl bg-white/15 backdrop-blur-sm p-2.5">
                 <p className="text-[10px] uppercase tracking-wide text-white/70">Revenue</p>
-                <p className="text-sm font-bold">{customer.annualRevenue ? formatCurrency(customer.annualRevenue, "USD", true) : "—"}</p>
+                <p className="text-sm font-bold">{customer.annualRevenue ? formatCurrency(customer.annualRevenue, "INR", true) : "—"}</p>
               </div>
             </div>
           </div>
