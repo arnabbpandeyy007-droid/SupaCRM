@@ -19,6 +19,7 @@ import { ActivitiesModule } from "@/modules/activities"
 import { EmailModule } from "@/modules/email"
 import { MarketingModule } from "@/modules/marketing"
 import { SupportModule } from "@/modules/support"
+import { CustomerSuccessModule } from "@/modules/customer-success"
 import { DocumentsModule } from "@/modules/documents"
 import { ReportsModule } from "@/modules/reports"
 import { AnalyticsModule } from "@/modules/analytics"
@@ -47,6 +48,7 @@ const MODULES: Record<RouteId, React.ComponentType> = {
   email: EmailModule,
   marketing: MarketingModule,
   support: SupportModule,
+  "customer-success": CustomerSuccessModule,
   documents: DocumentsModule,
   reports: ReportsModule,
   analytics: AnalyticsModule,

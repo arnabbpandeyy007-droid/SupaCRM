@@ -23,6 +23,7 @@ import {
   Mail,
   Workflow,
   Boxes,
+  HeartHandshake,
 } from "lucide-react";
 
 export type RouteId =
@@ -42,6 +43,7 @@ export type RouteId =
   | "email"
   | "marketing"
   | "support"
+  | "customer-success"
   | "documents"
   | "reports"
   | "analytics"
@@ -103,6 +105,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: "marketing", label: "Campaigns", icon: Megaphone, description: "Marketing campaigns" },
       { id: "support", label: "Support", icon: LifeBuoy, description: "Tickets & helpdesk" },
+      { id: "customer-success", label: "Customer Success", icon: HeartHandshake, description: "Onboarding, renewals & adoption" },
       { id: "automation", label: "Automation", icon: Workflow, description: "Workflows & rules" },
     ],
   },

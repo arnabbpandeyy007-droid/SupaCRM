@@ -1024,3 +1024,73 @@ Stage Summary:
 - ₹ currency bug: FIXED (compact format in banners + chart tooltips)
 - Mobile optimization: COMPLETE (8 files fixed, 8/10 VLM rating on mobile)
 - Products ↔ Inventory interconnection: COMPLETE (bidirectional navigation links)
+
+---
+Task ID: CS-1
+Agent: zai-code
+Task: Build premium Customer Success module (rewrite src/modules/customer-success.tsx)
+
+Work Log:
+- Read worklog + cs-data.ts (CUSTOMER_ACCOUNTS, ONBOARDING_STAGES, getCSKPIs, getCSCharts, getCSInsights) + inventory-dashboard.tsx style reference + shared components (StatCard, StatusBadge, PageHeader, KanbanBoard) + format.ts (formatCurrency/healthTone/etc).
+- Split module into 8 files for clarity (matches inventory/ pattern):
+  - src/modules/customer-success.tsx — main entry, sticky sub-tab nav (7 tabs), PageHeader w/ HeartHandshake icon + AI-Powered badge + Ask AI button (uses useUIStore.setAiOpen)
+  - src/modules/customer-success/cs-shared.tsx — OKLCH PIE_COLORS, AI_ICON_MAP, AI_TONE_MAP, INFLUENCE_ICON_MAP, RiskBadge, Avatar, ScorePill, riskTone, csStatusTone, segmentTone, influenceTone, relationshipTone, daysToRenewal, renewalAction, healthProgressClass, ChartSkeleton
+  - cs-dashboard.tsx, cs-onboarding.tsx, cs-renewals.tsx, cs-adoption.tsx, cs-relationships.tsx, cs-accounts.tsx, cs-insights.tsx
+- Dashboard tab: gradient-brand hero (MRR/ARR/avg health/NPS), 8 StatCards, 5 charts (Adoption&Health AreaChart, HealthDist PieChart, FeatureAdoption horizontal BarChart, SegmentDist PieChart, RenewalTimeline ComposedChart), At-Risk Accounts list, 6 AI insight cards.
+- Onboarding tab: 4 StatCards + KanbanBoard with 6 ONBOARDING_STAGES columns (drag-drop updates local state + auto-adjusts progress + sonner toast) + progress table.
+- Renewals tab: 4 StatCards + 4-bucket pipeline Kanban (lt30/30-90/90-180/gt180 days, drag-drop updates contract date) + monthly value BarChart + risk analysis table with recommended actions.
+- Adoption tab: 4 StatCards + Customer Adoption table + RadialBarChart maturity gauge (top 6) + Feature Adoption BarChart + aggregated Product Usage table.
+- Relationships tab: 4 StatCards + Relationship Strength table + Decision Maker Mapping cards (top 3, w/ influence icons: Crown/Star/ThumbsUp/User/Ban) + Stakeholder Hierarchy tree + Buying Committee pills + Competitor Tracking table + Account Hierarchy parent/child tree.
+- Accounts tab: 4 StatCards + filterable table (search + 3 Select filters for segment/status/risk) + row-click detail Dialog showing 4 score cards, revenue grid, status/journey/onboarding/risk, contract + recommended action, competitors, stakeholders w/ influence+relationship, usage metrics w/ progress bars, hierarchy footer.
+- Insights tab: 6 AI insight cards + Customer Journey funnel (6 stages animated bars) + Renewal Risk Alerts (Critical+High list w/ actions) + Churn Prediction ML-scored table (composite probability + risk-factor badges + ARR-at-risk) + Referral Tracking table (promoters + potential) + PRM (5 mock partners w/ tier badges + revenue).
+- Conventions: "use client" on every file, data from @/lib/cs-data, formatCurrency(v,"INR",true) via inrCompact(), gradient-brand + shadow-brand (no indigo/blue), StatusBadge with healthTone mapping via healthProgressClass, OKLCH recharts palette, 300ms skeleton loaders, sonner toast for drag-drop, framer-motion staggered animations, mobile-first responsive (2-col → 4-col grids, ScrollArea tables, 85vw Kanban cards on mobile), shadcn imports from @/components/ui/*.
+- React Compiler fixes: static icon maps (AI_ICON_MAP/INFLUENCE_ICON_MAP), type alias instead of empty interface (OnboardingItem = CustomerAccount), removed useMemo in cs-accounts.tsx filter (compiler preserves memoization automatically).
+- Lint: `bun run lint` passes with 0 errors / 0 warnings across all 9 files.
+- Dev server: `/` returns 200, no application errors, all 7 tabs compile cleanly.
+
+Stage Summary:
+- Files created/replaced:
+  - src/modules/customer-success.tsx (REPLACED stub → main entry w/ 7-tab nav)
+  - src/modules/customer-success/cs-shared.tsx (NEW)
+  - src/modules/customer-success/cs-dashboard.tsx (NEW)
+  - src/modules/customer-success/cs-onboarding.tsx (NEW)
+  - src/modules/customer-success/cs-renewals.tsx (NEW)
+  - src/modules/customer-success/cs-adoption.tsx (NEW)
+  - src/modules/customer-success/cs-relationships.tsx (NEW)
+  - src/modules/customer-success/cs-accounts.tsx (NEW)
+  - src/modules/customer-success/cs-insights.tsx (NEW)
+  - /agent-ctx/CS-1-zai-code.md (work record)
+- Design decisions:
+  - Kanban drag-drop uses local component state (copy of CUSTOMER_ACCOUNTS) so moves don't mutate the shared data layer; updates + toasts are purely client-side.
+  - Renewal Kanban buckets derive from daysToRenewal() computed once per item; dragging between buckets rewrites the contractEndDate to a representative day in the target bucket.
+  - Churn probability is a transparent weighted formula (health 35% + low-adoption 25 + detractor-NPS 20 + weak-relationship 15 + approaching-renewal 10), capped at 95%.
+  - Onboarding progress auto-adjusts on stage move (e.g. moving to Complete forces 100%, to Training forces ≥40%) to keep the Kanban consistent.
+  - Account detail dialog consolidates all 12+ fields from CustomerAccount into a scannable layout: score cards → revenue grid → status/journey grid → contract+competitors → stakeholders → usage metrics → hierarchy.
+  - PRM is fully client-side mock (5 partners) per spec.
+  - Brand palette: emerald primary + amber/gold accent + violet/teal/rose secondaries; OKLCH colors used throughout recharts for dark-mode consistency.
+
+---
+Task ID: 24
+Agent: main
+Task: Build Customer Success module + rebuild KanbanBoard drag-and-drop
+
+Work Log:
+- **Customer Success Module** (via subagent CS-1): 7 tabs — Dashboard, Onboarding, Renewals, Adoption, Relationships, Accounts, Insights. 10 customer accounts with health/adoption/maturity/relationship scores, stakeholders, usage metrics, renewal risk, NPS, competitors, referrals, parent/child companies. Features: Onboarding Kanban (drag-drop across 6 stages), Renewal pipeline Kanban, churn prediction, customer journey mapping, decision maker mapping, stakeholder hierarchy, account hierarchy, PRM. All 7 tabs verified zero errors.
+- **KanbanBoard Rebuild** (src/components/crm/kanban-board.tsx): Complete rewrite with production-grade improvements:
+  - **Multi-sensor support**: PointerSensor (desktop, 8px activation distance), TouchSensor (mobile, 200ms long-press delay + 8px tolerance), KeyboardSensor (accessibility with sortableKeyboardCoordinates)
+  - **Custom collision detection**: pointerWithin → rectIntersection → getFirstCollision (prevents ambiguous drops, most accurate for pointer/touch)
+  - **Auto-scroll**: Configured threshold (0.2), acceleration (20), interval (10ms) — auto-scrolls when dragging near container edges
+  - **Animated drop placeholder**: Pulsing dashed border with "Drop here" text appears when hovering over empty columns
+  - **Drop indicator**: Target column gets ring-2 ring-primary/20 + border highlight when dragging over it
+  - **DragOverlay improvements**: rotate-2 scale-105 opacity-90 shadow-2xl for premium drag preview, smooth dropAnimation (250ms cubic-bezier easing)
+  - **DroppableColumn wrapper**: Each column is now a useDroppable with data type "column" — enables dropping on empty column areas
+  - **Reorder support**: Added onReorder callback for same-column reordering using arrayMove
+  - **State cleanup**: handleDragCancel resets all state, proper cleanup on drag end
+  - **Performance**: CSS transitions use cubic-bezier for smooth 60fps animations, opacity reduces during drag
+- **Verified all 6 Kanban boards**: Leads (48 cards/5 cols), Opportunities (36/6), Tasks, Support, Recruitment (10/6), CS Onboarding (10/6), CS Renewals (10/4) — all render with drag-drop, zero errors.
+- Lint: 0 errors. VLM: 8/10 for both CS dashboard and Leads Kanban.
+
+Stage Summary:
+- Customer Success module: COMPLETE (7 tabs, premium, AI-powered)
+- KanbanBoard drag-and-drop: REBUILT (multi-sensor, auto-scroll, collision detection, animated placeholders, keyboard a11y, touch support)
+- All 6+ Kanban boards across the app use the improved component.
