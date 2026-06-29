@@ -22,6 +22,7 @@ import {
   FolderOpen,
   Mail,
   Workflow,
+  Boxes,
 } from "lucide-react";
 
 export type RouteId =
@@ -34,6 +35,7 @@ export type RouteId =
   | "quotations"
   | "orders"
   | "products"
+  | "inventory"
   | "tasks"
   | "calendar"
   | "activities"
@@ -83,6 +85,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { id: "quotations", label: "Quotations", icon: FileText, description: "Quotes & proposals" },
       { id: "orders", label: "Sales Orders", icon: ShoppingCart, description: "Order management" },
       { id: "products", label: "Products", icon: Package, description: "Products & price list" },
+      { id: "inventory", label: "Inventory", icon: Boxes, description: "Enterprise inventory ERP", badge: "ERP" },
     ],
   },
   {

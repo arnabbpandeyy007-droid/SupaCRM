@@ -12,7 +12,7 @@ interface StatCardProps {
   icon: LucideIcon
   change?: number // percentage
   changeLabel?: string
-  gradient?: "brand" | "amber" | "violet" | "rose" | "teal" | "none"
+  gradient?: "brand" | "amber" | "violet" | "rose" | "teal" | "info" | "none"
   subtitle?: string
   delay?: number
 }
@@ -23,6 +23,7 @@ const gradientMap: Record<string, string> = {
   violet: "from-violet-500/20 to-fuchsia-500/5 text-violet-600 dark:text-violet-400",
   rose: "from-rose-500/20 to-pink-500/5 text-rose-600 dark:text-rose-400",
   teal: "from-teal-500/20 to-cyan-500/5 text-teal-600 dark:text-teal-400",
+  info: "from-sky-500/20 to-blue-500/5 text-sky-600 dark:text-sky-400",
   none: "from-muted/40 to-muted/5 text-muted-foreground",
 }
 
@@ -52,7 +53,7 @@ export function StatCard({
               <p className="text-2xl font-bold tracking-tight tabular-nums">{value}</p>
               {subtitle && <p className="text-xs text-muted-foreground truncate">{subtitle}</p>}
             </div>
-            <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-background/60 backdrop-blur-sm border border-border/50", gradientMap[gradient].split(" ").slice(-2).join(" "))}>
+            <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-background/60 backdrop-blur-sm border border-border/50", (gradientMap[gradient] || gradientMap.none).split(" ").slice(-2).join(" "))}>
               <Icon className="h-5 w-5" />
             </div>
           </div>

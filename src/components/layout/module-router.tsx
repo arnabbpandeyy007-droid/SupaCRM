@@ -12,6 +12,7 @@ import { CompaniesModule } from "@/modules/companies"
 import { QuotationsModule } from "@/modules/quotations"
 import { OrdersModule } from "@/modules/orders"
 import { ProductsModule } from "@/modules/products"
+import { InventoryModule } from "@/modules/inventory"
 import { TasksModule } from "@/modules/tasks"
 import { CalendarModule } from "@/modules/calendar"
 import { ActivitiesModule } from "@/modules/activities"
@@ -39,6 +40,7 @@ const MODULES: Record<RouteId, React.ComponentType> = {
   quotations: QuotationsModule,
   orders: OrdersModule,
   products: ProductsModule,
+  inventory: InventoryModule,
   tasks: TasksModule,
   calendar: CalendarModule,
   activities: ActivitiesModule,
