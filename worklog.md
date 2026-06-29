@@ -367,3 +367,31 @@ Stage Summary:
 - All monetary values across the CRM now display in ₹ with proper Indian numbering (lakhs/crores).
 - Verified via Agent Browser: dashboard KPIs show ₹2.77Cr pipeline, ₹11.45Cr revenue, ₹2.36Cr/₹4.00Cr monthly target; chart axes show ₹100L/₹200L; team performance ₹66.50L; Leads/Opportunities show ₹X.XXL/₹X.XXCr; AI assistant responds "₹7,41,08,584" with Indian digit grouping.
 - Lint: 0 errors.
+
+---
+Task ID: 18
+Agent: main
+Task: Transform "Team & Roles" into comprehensive Enterprise HRMS
+
+Work Log:
+- Created rich HRMS data layer (src/lib/hrms-data.ts): 82 employees with full profiles (personal, employment, payroll, performance, skills, certifications, bank, PF/UAN, attendance, leave, assets, projects), 8 departments, leave requests, attendance records, performance reviews, job postings, applicants, training programs, roles + RBAC permission matrix across SupaBuyer ecosystem modules.
+- Built 9 HRMS tab views:
+  1. Dashboard (hrms-dashboard.tsx): hero banner with health score/satisfaction, 8 KPI cards, headcount growth area chart, department pie chart, today's attendance snapshot, birthdays/anniversaries, open positions, 6 AI-powered insight cards (attrition risk, promotion candidates, workload analysis, attendance anomaly, training gaps, health score).
+  2. Directory (hrms-directory.tsx): 82 employee cards with avatar/status indicator/rating/badges/quick actions, search + department/status/sort filters, full profile drawer with 5 tabs (Overview, Employment, Payroll with salary structure, Performance with goals/OKRs, Activity timeline).
+  3. Org Chart (hrms-views.tsx): interactive expandable tree (CEO→reports), department view toggle, 65+ nodes.
+  4. Attendance: KPIs, weekly trend stacked bar chart, today's log table with check-in/out/hours/status.
+  5. Leave: my leave balance (casual/sick/earned/WFH with progress), approval workflow with approve/reject actions, filter tabs.
+  6. Performance: distribution chart, top performers leaderboard, reviews table with scores/goals/status.
+  7. Recruitment: hiring pipeline Kanban (Applied→Screening→Interview→Offer→Hired→Rejected), job postings with applicant funnel stats.
+  8. Analytics: gender/age/experience distributions, salary by department, training programs with completion rates, headcount/attrition/diversity KPIs.
+  9. Roles & Access: role list (9 roles), interactive RBAC permission matrix (11 modules × 6 actions, click to toggle), SupaBuyer ecosystem SSO integration panel (CRM, Invoice, Inventory, B2B Marketplace, Analytics, Reports, Admin).
+- Rewrote users.tsx as HRMS shell with sticky tabbed navigation, AI badge, "Ask HR AI" button.
+- All currency in INR (₹) with lakh/crore notation, Indian employee names/locations/phone formats.
+- Verified via Agent Browser: all 9 tabs render, 82 employees, 65 org chart nodes, RBAC matrix interactive, ecosystem SSO panel present, zero console errors.
+- Lint: 0 errors.
+
+Stage Summary:
+- "Team & Roles" is now a complete Enterprise HRMS with 9 modules covering Core HR, Workforce Admin, Talent Management, Security/RBAC, Analytics, and AI features.
+- Power BI-inspired analytics with recharts (area, bar, pie, stacked bar, radial).
+- SupaBuyer ecosystem integration (SSO across CRM/Invoice/Inventory/B2B Marketplace/Analytics/Reports/Admin).
+- 82 mock employees with realistic Indian enterprise data.
