@@ -3,7 +3,8 @@
 import * as React from "react"
 import {
   Building2, Plus, MoreHorizontal, Globe, Users, DollarSign, Trash2,
-  Eye, MapPin, Briefcase, Layers,
+  Eye, MapPin, Briefcase, Layers, Mail, Phone, Pencil, Download,
+  Target, UserPlus, Star, FileText, ExternalLink, HeartPulse, Award,
 } from "lucide-react"
 import { toast } from "sonner"
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts"
@@ -13,6 +14,7 @@ import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Progress } from "@/components/ui/progress"
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog"
@@ -24,6 +26,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { ModuleContainer } from "@/components/crm/module-container"
 import { PageHeader } from "@/components/ui/page-header"
 import { DataTable, type Column } from "@/components/crm/data-table"
@@ -31,7 +34,11 @@ import { StatCard } from "@/components/ui/stat-card"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
-import { formatCurrency, formatNumber, initials, colorFromString, type StatusTone } from "@/lib/format"
+import { useUIStore } from "@/lib/store"
+import {
+  formatCurrency, formatNumber, formatRelative, formatDateTime, formatDate,
+  initials, colorFromString, healthTone, dealStageTone, type StatusTone,
+} from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // ---- Types ----
@@ -45,6 +52,9 @@ interface Company {
   industry: string | null
   employees: number | null
   annualRevenue: number | null
+  gstNumber: string | null
+  billingAddress: string | null
+  shippingAddress: string | null
   country: string | null
   city: string | null
   status: string
@@ -52,8 +62,55 @@ interface Company {
   healthScore: number
   lifetimeValue: number
   ownerId: string | null
+  tags: string | null
   notes: string | null
   createdAt: string
+  _count?: { contacts: number; opportunities: number; tickets: number }
+}
+
+interface ContactLite {
+  id: string
+  firstName: string
+  lastName: string
+  email: string
+  phone: string | null
+  title: string | null
+  department: string | null
+  isPrimary: boolean
+  customerId: string | null
+  createdAt: string
+}
+
+interface DealLite {
+  id: string
+  title: string
+  value: number
+  stage: string
+  probability: number
+  expectedClose: string | null
+  type: string
+  customerId: string | null
+  createdAt: string
+}
+
+interface CompanyFormState {
+  name: string
+  email: string
+  phone: string
+  website: string
+  industry: string
+  employees: string
+  annualRevenue: string
+  gstNumber: string
+  billingAddress: string
+  country: string
+  city: string
+  status: string
+  segment: string
+  tags: string
+  notes: string
+  healthScore: string
+  lifetimeValue: string
 }
 
 const SEGMENTS = ["Enterprise", "SMB", "Startup", "VIP"]
@@ -66,6 +123,36 @@ const PIE_COLORS = [
   "oklch(0.65 0.2 30)", "oklch(0.6 0.13 230)", "oklch(0.7 0.17 195)",
   "oklch(0.7 0.17 30)", "oklch(0.65 0.18 145)",
 ]
+
+const EMPTY_FORM: CompanyFormState = {
+  name: "", email: "", phone: "", website: "",
+  industry: "", employees: "", annualRevenue: "",
+  gstNumber: "", billingAddress: "", country: "", city: "",
+  status: "Active", segment: "SMB", tags: "", notes: "",
+  healthScore: "75", lifetimeValue: "0",
+}
+
+function companyToForm(c: Company): CompanyFormState {
+  return {
+    name: c.name || "",
+    email: c.email || "",
+    phone: c.phone || "",
+    website: c.website || "",
+    industry: c.industry || "",
+    employees: c.employees != null ? String(c.employees) : "",
+    annualRevenue: c.annualRevenue != null ? String(c.annualRevenue) : "",
+    gstNumber: c.gstNumber || "",
+    billingAddress: c.billingAddress || "",
+    country: c.country || "",
+    city: c.city || "",
+    status: c.status || "Active",
+    segment: c.segment || "SMB",
+    tags: c.tags || "",
+    notes: c.notes || "",
+    healthScore: c.healthScore != null ? String(c.healthScore) : "75",
+    lifetimeValue: c.lifetimeValue != null ? String(c.lifetimeValue) : "0",
+  }
+}
 
 function companyStatusTone(status: string): StatusTone {
   switch (status) {
@@ -87,13 +174,64 @@ function segmentTone(segment: string | null): StatusTone {
   }
 }
 
+function statusDot(status: string): string {
+  switch (status) {
+    case "Active": return "bg-emerald-400"
+    case "Prospect": return "bg-sky-400"
+    case "Inactive": return "bg-amber-400"
+    case "Churned": return "bg-rose-400"
+    default: return "bg-muted-foreground"
+  }
+}
+
+// ---- CSV helpers ----
+function csvEscape(val: unknown): string {
+  if (val == null || val === "") return ""
+  const s = String(val)
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`
+  return s
+}
+
+function companiesToCSV(list: Company[]): string {
+  const headers = [
+    "Name", "Email", "Phone", "Website", "Industry", "Employees",
+    "Annual Revenue", "GST Number", "Billing Address", "Country", "City",
+    "Status", "Segment", "Health Score", "Lifetime Value", "Tags",
+    "Owner", "Notes", "Created At",
+  ]
+  const rows = list.map((c) => [
+    c.name, c.email, c.phone, c.website, c.industry,
+    c.employees, c.annualRevenue, c.gstNumber, c.billingAddress,
+    c.country, c.city, c.status, c.segment, c.healthScore,
+    c.lifetimeValue, c.tags, c.ownerId,
+    (c.notes || "").replace(/[\r\n]+/g, " "),
+    formatDateTime(c.createdAt),
+  ].map(csvEscape).join(","))
+  return [headers.join(","), ...rows].join("\n")
+}
+
+function downloadFile(filename: string, content: string, mime = "text/csv;charset=utf-8") {
+  const blob = new Blob([content], { type: mime })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
+
 // ============================================================
 // Main Module
 // ============================================================
 export function CompaniesModule() {
+  const setRoute = useUIStore((s) => s.setRoute)
   const [companies, setCompanies] = React.useState<Company[]>([])
   const [loading, setLoading] = React.useState(true)
   const [createOpen, setCreateOpen] = React.useState(false)
+  const [editing, setEditing] = React.useState<Company | null>(null)
+  const [viewing, setViewing] = React.useState<Company | null>(null)
   const [industryFilter, setIndustryFilter] = React.useState("All")
 
   const load = React.useCallback(async () => {
@@ -142,6 +280,21 @@ export function CompaniesModule() {
       setCompanies(prev)
       toast.error("Failed to delete company")
     }
+  }
+
+  const exportCsv = () => {
+    if (filtered.length === 0) {
+      toast.error("No companies to export")
+      return
+    }
+    const csv = companiesToCSV(filtered)
+    downloadFile(`companies-${new Date().toISOString().slice(0, 10)}.csv`, csv)
+    toast.success(`Exported ${filtered.length} companies to CSV`)
+  }
+
+  const handleEdit = (company: Company) => {
+    setViewing(null)
+    setEditing(company)
   }
 
   const columns: Column<Company>[] = [
@@ -215,9 +368,14 @@ export function CompaniesModule() {
         description="Manage your company accounts and key metrics"
         icon={Building2}
         actions={
-          <Button size="sm" className="gradient-brand text-white shadow-brand gap-1.5" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" /> New Company
-          </Button>
+          <>
+            <Button size="sm" variant="outline" onClick={exportCsv} disabled={companies.length === 0} className="gap-1.5">
+              <Download className="h-4 w-4" /> Export
+            </Button>
+            <Button size="sm" className="gradient-brand text-white shadow-brand gap-1.5" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" /> New Company
+            </Button>
+          </>
         }
       />
 
@@ -265,12 +423,23 @@ export function CompaniesModule() {
                     <Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-44">
-                    <DropdownMenuItem onClick={() => company.website && window.open(company.website.startsWith("http") ? company.website : `https://${company.website}`, "_blank")}>
-                      <Eye className="h-3.5 w-3.5 mr-2" /> Visit website
+                    <DropdownMenuItem onClick={() => setViewing(company)}>
+                      <Eye className="h-3.5 w-3.5 mr-2" /> View details
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setEditing(company)}>
+                      <Pencil className="h-3.5 w-3.5 mr-2" /> Edit
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => company.website && window.open(company.website.startsWith("http") ? company.website : `https://${company.website}`, "_blank")} disabled={!company.website}>
+                      <Globe className="h-3.5 w-3.5 mr-2" /> Visit website
                     </DropdownMenuItem>
                     {company.email && (
                       <DropdownMenuItem onClick={() => window.location.href = `mailto:${company.email}`}>
-                        <Briefcase className="h-3.5 w-3.5 mr-2" /> Email
+                        <Mail className="h-3.5 w-3.5 mr-2" /> Email
+                      </DropdownMenuItem>
+                    )}
+                    {company.phone && (
+                      <DropdownMenuItem onClick={() => window.location.href = `tel:${company.phone}`}>
+                        <Phone className="h-3.5 w-3.5 mr-2" /> Call
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
@@ -323,7 +492,7 @@ export function CompaniesModule() {
                     />
                   </PieChart>
                 </ResponsiveContainer>
-                <div className="mt-3 space-y-1.5 max-h-44 overflow-y-auto pr-1">
+                <div className="mt-3 space-y-1.5 max-h-44 overflow-y-auto pr-1 scrollbar-thin">
                   {industryData.map((d, i) => {
                     const pct = totalCompanies > 0 ? Math.round((d.value / totalCompanies) * 100) : 0
                     return (
@@ -343,59 +512,101 @@ export function CompaniesModule() {
       </div>
 
       {/* Create dialog */}
-      <CreateCompanyDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} />
+      <CompanyFormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onSaved={load}
+        company={null}
+      />
+
+      {/* Edit dialog */}
+      <CompanyFormDialog
+        open={!!editing}
+        onOpenChange={(o) => !o && setEditing(null)}
+        onSaved={load}
+        company={editing}
+      />
+
+      {/* View details dialog */}
+      <ViewCompanyDialog
+        company={viewing}
+        onOpenChange={(o) => !o && setViewing(null)}
+        onEdit={handleEdit}
+        onDelete={(id) => { setViewing(null); deleteCompany(id) }}
+        onNewContact={() => { setViewing(null); setRoute("contacts") }}
+        onNewDeal={() => { setViewing(null); setRoute("opportunities") }}
+      />
     </ModuleContainer>
   )
 }
 
 // ============================================================
-// Create Company Dialog
+// Company Form Dialog (Create + Edit, shared form)
 // ============================================================
-function CreateCompanyDialog({
-  open, onOpenChange, onCreated,
+function CompanyFormDialog({
+  open, onOpenChange, onSaved, company,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
-  onCreated: () => void
+  onSaved: () => void
+  company: Company | null
 }) {
+  const isEdit = !!company
   const [saving, setSaving] = React.useState(false)
-  const [form, setForm] = React.useState({
-    name: "", website: "", email: "", phone: "",
-    industry: "", employees: "", annualRevenue: "",
-    segment: "SMB", status: "Active", country: "", city: "", notes: "",
-  })
+  const [form, setForm] = React.useState<CompanyFormState>(EMPTY_FORM)
+
+  // Sync form with company whenever dialog opens / company changes
+  React.useEffect(() => {
+    if (open) {
+      setForm(company ? companyToForm(company) : EMPTY_FORM)
+    }
+  }, [open, company])
 
   const submit = async () => {
-    if (!form.name) {
+    if (!form.name.trim()) {
       toast.error("Company name is required")
       return
     }
     setSaving(true)
+    const payload = {
+      name: form.name.trim(),
+      type: "Company",
+      email: form.email || null,
+      phone: form.phone || null,
+      website: form.website || null,
+      industry: form.industry || null,
+      employees: form.employees ? Number(form.employees) : null,
+      annualRevenue: form.annualRevenue ? Number(form.annualRevenue) : null,
+      gstNumber: form.gstNumber || null,
+      billingAddress: form.billingAddress || null,
+      country: form.country || null,
+      city: form.city || null,
+      status: form.status,
+      segment: form.segment,
+      tags: form.tags || null,
+      notes: form.notes || null,
+      healthScore: Number(form.healthScore) || 0,
+      lifetimeValue: Number(form.lifetimeValue) || 0,
+      ownerId: isEdit && company?.ownerId ? company.ownerId : OWNERS[Math.floor(Math.random() * OWNERS.length)],
+    }
     try {
-      const res = await fetch("/api/customers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...form,
-          type: "Company",
-          employees: form.employees ? Number(form.employees) : null,
-          annualRevenue: form.annualRevenue ? Number(form.annualRevenue) : null,
-          healthScore: Math.floor(Math.random() * 35) + 55,
-          lifetimeValue: Math.floor(Math.random() * 80000) + 10000,
-          ownerId: OWNERS[Math.floor(Math.random() * OWNERS.length)],
-        }),
-      })
+      const res = isEdit && company
+        ? await fetch(`/api/customers/${company.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+        : await fetch("/api/customers", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
       if (!res.ok) throw new Error()
-      toast.success("Company created successfully")
-      setForm({
-        name: "", website: "", email: "", phone: "",
-        industry: "", employees: "", annualRevenue: "",
-        segment: "SMB", status: "Active", country: "", city: "", notes: "",
-      })
+      toast.success(isEdit ? "Company updated successfully" : "Company created successfully")
       onOpenChange(false)
-      onCreated()
+      onSaved()
     } catch {
-      toast.error("Failed to create company")
+      toast.error(isEdit ? "Failed to update company" : "Failed to create company")
     } finally {
       setSaving(false)
     }
@@ -405,8 +616,13 @@ function CreateCompanyDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Create New Company</DialogTitle>
-          <DialogDescription>Add a new company account to your CRM</DialogDescription>
+          <DialogTitle className="flex items-center gap-2">
+            {isEdit ? <Pencil className="h-4 w-4 text-primary" /> : <Plus className="h-4 w-4 text-primary" />}
+            {isEdit ? "Edit Company" : "Create New Company"}
+          </DialogTitle>
+          <DialogDescription>
+            {isEdit ? "Update company information" : "Add a new company account to your CRM"}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 py-2">
           <div className="space-y-1.5">
@@ -431,35 +647,418 @@ function CreateCompanyDialog({
               </Select>
             </div>
           </div>
-          <div className="space-y-1.5"><Label className="text-xs">Website</Label><Input value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} placeholder="acme.com" /></div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label className="text-xs">Email</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="info@acme.com" /></div>
             <div className="space-y-1.5"><Label className="text-xs">Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1 555-0100" /></div>
           </div>
+          <div className="space-y-1.5"><Label className="text-xs">Website</Label><Input value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} placeholder="acme.com" /></div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label className="text-xs">Employees</Label><Input type="number" value={form.employees} onChange={(e) => setForm({ ...form, employees: e.target.value })} placeholder="250" /></div>
-            <div className="space-y-1.5"><Label className="text-xs">Annual Revenue ($)</Label><Input type="number" value={form.annualRevenue} onChange={(e) => setForm({ ...form, annualRevenue: e.target.value })} placeholder="5000000" /></div>
+            <div className="space-y-1.5"><Label className="text-xs">Annual Revenue (₹)</Label><Input type="number" value={form.annualRevenue} onChange={(e) => setForm({ ...form, annualRevenue: e.target.value })} placeholder="5000000" /></div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Status</Label>
+              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5"><Label className="text-xs">GST Number</Label><Input value={form.gstNumber} onChange={(e) => setForm({ ...form, gstNumber: e.target.value })} placeholder="29ABCDE1234F1Z5" /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label className="text-xs">Country</Label><Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder="United States" /></div>
             <div className="space-y-1.5"><Label className="text-xs">City</Label><Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="San Francisco" /></div>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs">Status</Label>
-            <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
-            </Select>
+            <Label className="text-xs">Billing Address</Label>
+            <Textarea value={form.billingAddress} onChange={(e) => setForm({ ...form, billingAddress: e.target.value })} placeholder="123 Main St, San Francisco, CA 94103" rows={2} />
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5"><Label className="text-xs">Health Score (0-100)</Label><Input type="number" min={0} max={100} value={form.healthScore} onChange={(e) => setForm({ ...form, healthScore: e.target.value })} placeholder="75" /></div>
+            <div className="space-y-1.5"><Label className="text-xs">Lifetime Value (₹)</Label><Input type="number" min={0} value={form.lifetimeValue} onChange={(e) => setForm({ ...form, lifetimeValue: e.target.value })} placeholder="50000" /></div>
+          </div>
+          <div className="space-y-1.5"><Label className="text-xs">Tags (comma-separated)</Label><Input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="VIP, Strategic" /></div>
           <div className="space-y-1.5"><Label className="text-xs">Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Notes about this company…" rows={2} /></div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={submit} disabled={saving} className="gradient-brand text-white">
-            {saving ? "Creating…" : "Create Company"}
+            {saving ? (isEdit ? "Saving…" : "Creating…") : (isEdit ? "Save Changes" : "Create Company")}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   )
+}
+
+// ============================================================
+// View Company Details Dialog (360° view)
+// ============================================================
+function ViewCompanyDialog({
+  company, onOpenChange, onEdit, onDelete, onNewContact, onNewDeal,
+}: {
+  company: Company | null
+  onOpenChange: (o: boolean) => void
+  onEdit: (c: Company) => void
+  onDelete: (id: string) => void
+  onNewContact: () => void
+  onNewDeal: () => void
+}) {
+  const [contacts, setContacts] = React.useState<ContactLite[]>([])
+  const [deals, setDeals] = React.useState<DealLite[]>([])
+  const [loadingRelated, setLoadingRelated] = React.useState(false)
+
+  // Fetch related contacts + deals when company changes
+  React.useEffect(() => {
+    if (!company) { setContacts([]); setDeals([]); return }
+    let cancelled = false
+    setLoadingRelated(true)
+    Promise.all([
+      fetch("/api/contacts").then((r) => r.ok ? r.json() : []).catch(() => []),
+      fetch("/api/opportunities").then((r) => r.ok ? r.json() : []).catch(() => []),
+    ])
+      .then(([allContacts, allDeals]) => {
+        if (cancelled) return
+        setContacts((allContacts as ContactLite[]).filter((c) => c.customerId === company.id))
+        setDeals((allDeals as DealLite[]).filter((d) => d.customerId === company.id))
+      })
+      .catch(() => {
+        if (!cancelled) { setContacts([]); setDeals([]) }
+      })
+      .finally(() => { if (!cancelled) setLoadingRelated(false) })
+    return () => { cancelled = true }
+  }, [company])
+
+  if (!company) return null
+
+  const tags = company.tags ? company.tags.split(",").map((t) => t.trim()).filter(Boolean) : []
+  const dealsTotal = deals.reduce((s, d) => s + d.value, 0)
+  const openDeals = deals.filter((d) => !d.stage.toLowerCase().includes("closed"))
+
+  return (
+    <Dialog open={!!company} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl max-h-[92vh] overflow-hidden flex flex-col p-0">
+        <DialogHeader className="sr-only">
+          <DialogTitle>{company.name}</DialogTitle>
+          <DialogDescription>Company 360° profile</DialogDescription>
+        </DialogHeader>
+
+        {/* Hero header */}
+        <div className="relative overflow-hidden gradient-brand p-5 text-white shrink-0">
+          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.25),transparent_55%)]" />
+          <div className="absolute -right-6 -top-6 h-28 w-28 rounded-full bg-amber-400/20 blur-2xl" />
+          <div className="relative flex items-start gap-4">
+            <Avatar className="h-16 w-16 border-2 border-white/30 shrink-0 rounded-xl">
+              <AvatarFallback className="bg-white/20 text-white text-lg font-bold backdrop-blur-sm rounded-xl">
+                {initials(company.name)}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2 mb-1">
+                <h2 className="text-lg font-bold truncate">{company.name}</h2>
+                <Building2 className="h-4 w-4 text-white/80 shrink-0" />
+              </div>
+              <p className="text-sm text-white/80 truncate">
+                {company.industry || "Industry not specified"}
+                {company.segment ? ` · ${company.segment}` : ""}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium backdrop-blur-sm">
+                  <span className={cn("h-1.5 w-1.5 rounded-full", statusDot(company.status))} />
+                  {company.status}
+                </span>
+                {company.website && (
+                  <a
+                    href={company.website.startsWith("http") ? company.website : `https://${company.website}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium backdrop-blur-sm hover:bg-white/25 transition-colors"
+                  >
+                    <Globe className="h-2.5 w-2.5" /> Website
+                  </a>
+                )}
+                <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium backdrop-blur-sm">
+                  <Briefcase className="h-2.5 w-2.5" /> 360° Profile
+                </span>
+              </div>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button className="text-white/80 hover:text-white h-8 w-8 flex items-center justify-center rounded-md hover:bg-white/10" aria-label="Actions">
+                  <MoreHorizontal className="h-4 w-4" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onClick={() => onEdit(company)}>
+                  <Pencil className="h-3.5 w-3.5 mr-2" /> Edit
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onNewContact}>
+                  <UserPlus className="h-3.5 w-3.5 mr-2" /> New Contact
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onNewDeal}>
+                  <Target className="h-3.5 w-3.5 mr-2" /> New Deal
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="text-rose-600" onClick={() => onDelete(company.id)}>
+                  <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+
+          {/* Quick metrics */}
+          <div className="relative mt-5 grid grid-cols-3 sm:grid-cols-6 gap-2">
+            <HeroMetric label="LTV" value={formatCurrency(company.lifetimeValue, "INR", true)} />
+            <HeroMetric label="Health" value={`${company.healthScore}/100`} />
+            <HeroMetric label="Revenue" value={company.annualRevenue ? formatCurrency(company.annualRevenue, "INR", true) : "—"} />
+            <HeroMetric label="Employees" value={company.employees ? formatNumber(company.employees, true) : "—"} />
+            <HeroMetric label="Contacts" value={String(contacts.length)} />
+            <HeroMetric label="Deals" value={String(deals.length)} />
+          </div>
+        </div>
+
+        {/* Scrollable body */}
+        <ScrollArea className="flex-1">
+          <div className="space-y-4 p-5">
+            {/* Action buttons */}
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onEdit(company)}>
+                <Pencil className="h-3.5 w-3.5" /> Edit
+              </Button>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={onNewContact}>
+                <UserPlus className="h-3.5 w-3.5" /> New Contact
+              </Button>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={onNewDeal}>
+                <Target className="h-3.5 w-3.5" /> New Deal
+              </Button>
+              <Button size="sm" variant="outline" className="gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30" onClick={() => onDelete(company.id)}>
+                <Trash2 className="h-3.5 w-3.5" /> Delete
+              </Button>
+            </div>
+
+            {/* Quick contact actions */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              {company.email && (
+                <a href={`mailto:${company.email}`} className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-card px-3 py-1 hover:bg-muted/50 transition-colors">
+                  <Mail className="h-3 w-3 text-primary" /> {company.email}
+                </a>
+              )}
+              {company.phone && (
+                <a href={`tel:${company.phone}`} className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-card px-3 py-1 hover:bg-muted/50 transition-colors">
+                  <Phone className="h-3 w-3 text-primary" /> {company.phone}
+                </a>
+              )}
+              {company.gstNumber && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-card px-3 py-1">
+                  <FileText className="h-3 w-3 text-muted-foreground" /> GST: {company.gstNumber}
+                </span>
+              )}
+              <span className="ml-auto text-[10px] text-muted-foreground">
+                Added {formatRelative(company.createdAt)}
+              </span>
+            </div>
+
+            {/* Company details grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Overview */}
+              <Card className="p-3 space-y-2.5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Overview</p>
+                <InfoRow icon={Layers} label="Industry" value={company.industry} />
+                <InfoRow icon={Briefcase} label="Segment" value={company.segment} />
+                <InfoRow icon={Users} label="Employees" value={company.employees ? formatNumber(company.employees) : null} />
+                <InfoRow icon={DollarSign} label="Annual Revenue" value={company.annualRevenue ? formatCurrency(company.annualRevenue, "INR", false) : null} />
+                <InfoRow icon={Award} label="Lifetime Value" value={formatCurrency(company.lifetimeValue, "INR", false)} />
+              </Card>
+
+              {/* Location & GST */}
+              <Card className="p-3 space-y-2.5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Location & Tax</p>
+                <InfoRow icon={MapPin} label="Location" value={[company.city, company.country].filter(Boolean).join(", ") || null} />
+                <InfoRow icon={FileText} label="GST Number" value={company.gstNumber} />
+                <InfoRow icon={Building2} label="Billing Address" value={company.billingAddress} />
+                <InfoRow icon={Globe} label="Website" value={company.website} href={company.website ? (company.website.startsWith("http") ? company.website : `https://${company.website}`) : undefined} />
+                <InfoRow icon={UserPlus} label="Owner" value={company.ownerId || "Unassigned"} />
+              </Card>
+            </div>
+
+            {/* Health score card */}
+            <Card className="p-3">
+              <div className="flex items-center justify-between mb-1.5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+                  <HeartPulse className="h-3 w-3" /> Health Score
+                </p>
+                <StatusBadge tone={healthTone(company.healthScore)} size="sm">{company.healthScore}/100</StatusBadge>
+              </div>
+              <Progress value={company.healthScore} className="h-2" />
+            </Card>
+
+            {/* Tags */}
+            {tags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground mr-1">Tags:</span>
+                {tags.map((t) => (
+                  <Badge key={t} variant="secondary" className="text-[10px]">{t}</Badge>
+                ))}
+              </div>
+            )}
+
+            {/* Related contacts */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+                  <Users className="h-3 w-3" /> Related Contacts
+                  <Badge variant="secondary" className="text-[9px] h-4 px-1.5 ml-1">{contacts.length}</Badge>
+                </p>
+                <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={onNewContact}>
+                  <UserPlus className="h-3 w-3" /> Add
+                </Button>
+              </div>
+              {loadingRelated ? (
+                <div className="space-y-2">
+                  {Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-12 rounded-lg" />)}
+                </div>
+              ) : contacts.length === 0 ? (
+                <Card className="p-4 text-center text-xs text-muted-foreground">
+                  No contacts linked to this company yet.
+                </Card>
+              ) : (
+                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1 scrollbar-thin">
+                  {contacts.map((c) => (
+                    <div key={c.id} className="flex items-center gap-2.5 rounded-lg border border-border/60 bg-card p-2 hover:bg-muted/40 transition-colors">
+                      <Avatar className="h-7 w-7 shrink-0">
+                        <AvatarFallback className={cn("text-[10px] font-semibold", colorFromString(`${c.firstName} ${c.lastName}`))}>
+                          {initials(`${c.firstName} ${c.lastName}`)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium truncate flex items-center gap-1">
+                          {c.firstName} {c.lastName}
+                          {c.isPrimary && <Star className="h-2.5 w-2.5 fill-amber-400 text-amber-400" />}
+                        </p>
+                        <p className="text-[10px] text-muted-foreground truncate">
+                          {c.title || "—"}{c.department ? ` · ${c.department}` : ""}
+                        </p>
+                      </div>
+                      {c.email && (
+                        <a href={`mailto:${c.email}`} onClick={(e) => e.stopPropagation()} className="text-muted-foreground hover:text-primary" aria-label="Email">
+                          <Mail className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Related deals */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+                  <Target className="h-3 w-3" /> Related Deals
+                  <Badge variant="secondary" className="text-[9px] h-4 px-1.5 ml-1">{deals.length}</Badge>
+                </p>
+                <Button size="sm" variant="ghost" className="h-7 text-xs gap-1" onClick={onNewDeal}>
+                  <Plus className="h-3 w-3" /> Add
+                </Button>
+              </div>
+              {loadingRelated ? (
+                <div className="space-y-2">
+                  {Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-12 rounded-lg" />)}
+                </div>
+              ) : deals.length === 0 ? (
+                <Card className="p-4 text-center text-xs text-muted-foreground">
+                  No deals linked to this company yet.
+                </Card>
+              ) : (
+                <>
+                  <div className="mb-2 grid grid-cols-3 gap-2">
+                    <div className="rounded-lg border border-border/60 p-2 text-center">
+                      <p className="text-[10px] uppercase text-muted-foreground">Pipeline</p>
+                      <p className="text-sm font-bold tabular-nums">{formatCurrency(dealsTotal, "INR", true)}</p>
+                    </div>
+                    <div className="rounded-lg border border-border/60 p-2 text-center">
+                      <p className="text-[10px] uppercase text-muted-foreground">Open</p>
+                      <p className="text-sm font-bold tabular-nums">{openDeals.length}</p>
+                    </div>
+                    <div className="rounded-lg border border-border/60 p-2 text-center">
+                      <p className="text-[10px] uppercase text-muted-foreground">Total</p>
+                      <p className="text-sm font-bold tabular-nums">{deals.length}</p>
+                    </div>
+                  </div>
+                  <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1 scrollbar-thin">
+                    {deals.map((d) => (
+                      <div key={d.id} className="flex items-center gap-2 rounded-lg border border-border/60 bg-card p-2 hover:bg-muted/40 transition-colors">
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-medium truncate">{d.title}</p>
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <StatusBadge tone={dealStageTone(d.stage)} size="sm" dot>{d.stage}</StatusBadge>
+                            <span className="text-[10px] text-muted-foreground">{d.type}</span>
+                            {d.expectedClose && (
+                              <span className="text-[10px] text-muted-foreground">· {formatDate(d.expectedClose, "MMM d")}</span>
+                            )}
+                          </div>
+                        </div>
+                        <span className="text-xs font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                          {formatCurrency(d.value, "INR", true)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Notes */}
+            {company.notes && (
+              <Card className="p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">Notes</p>
+                <p className="text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">{company.notes}</p>
+              </Card>
+            )}
+
+            {/* Meta */}
+            <div className="flex items-center justify-between border-t border-border/60 pt-2 text-[10px] text-muted-foreground">
+              <span>Created {formatDate(company.createdAt, "MMM d, yyyy")}</span>
+              <span>Owner: {company.ownerId || "Unassigned"}</span>
+            </div>
+          </div>
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function HeroMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-white/15 backdrop-blur-sm p-2.5">
+      <p className="text-[10px] uppercase tracking-wide text-white/70">{label}</p>
+      <p className="text-sm font-bold truncate">{value}</p>
+    </div>
+  )
+}
+
+function InfoRow({
+  icon: Icon, label, value, href,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  label: string
+  value: string | null | undefined
+  href?: string
+}) {
+  const content = (
+    <div className="flex items-start gap-2">
+      <Icon className="h-3.5 w-3.5 mt-0.5 text-muted-foreground shrink-0" />
+      <div className="min-w-0 flex-1">
+        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="text-sm truncate">{value || "—"}</p>
+      </div>
+      {href && value && <ExternalLink className="h-3 w-3 text-muted-foreground shrink-0" />}
+    </div>
+  )
+  if (href && value) {
+    return <a href={href} target="_blank" rel="noreferrer">{content}</a>
+  }
+  return content
 }

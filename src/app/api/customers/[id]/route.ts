@@ -25,6 +25,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       ...(body.notes !== undefined && { notes: body.notes }),
       ...(body.tags !== undefined && { tags: body.tags }),
       ...(body.ownerId !== undefined && { ownerId: body.ownerId }),
+      ...(body.gstNumber !== undefined && { gstNumber: body.gstNumber }),
+      ...(body.billingAddress !== undefined && { billingAddress: body.billingAddress }),
     },
   });
   return NextResponse.json(customer);

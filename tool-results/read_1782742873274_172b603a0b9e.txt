@@ -1,0 +1,1136 @@
+     1→"use client"
+     2→
+     3→import * as React from "react"
+     4→import {
+     5→  Target, Plus, TrendingUp, DollarSign, Trophy, Calendar, MoreHorizontal,
+     6→  Trash2, Building2, Pencil, Eye, Download, LayoutGrid, List, Clock,
+     7→  User, Tag, Activity as ActivityIcon, FileText, Phone, Mail, Globe,
+     8→  Percent, ArrowRight, AlertTriangle,
+     9→} from "lucide-react"
+    10→import { motion } from "framer-motion"
+    11→import { toast } from "sonner"
+    12→import { Card, CardContent } from "@/components/ui/card"
+    13→import { Button } from "@/components/ui/button"
+    14→import { Badge } from "@/components/ui/badge"
+    15→import { Progress } from "@/components/ui/progress"
+    16→import { Slider } from "@/components/ui/slider"
+    17→import { Input } from "@/components/ui/input"
+    18→import { Label } from "@/components/ui/label"
+    19→import { Textarea } from "@/components/ui/textarea"
+    20→import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
+    21→import {
+    22→  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+    23→  DropdownMenuTrigger, DropdownMenuSeparator,
+    24→} from "@/components/ui/dropdown-menu"
+    25→import {
+    26→  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+    27→} from "@/components/ui/dialog"
+    28→import {
+    29→  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    30→} from "@/components/ui/select"
+    31→import { ModuleContainer } from "@/components/crm/module-container"
+    32→import { PageHeader } from "@/components/ui/page-header"
+    33→import { KanbanBoard, type KanbanColumn } from "@/components/crm/kanban-board"
+    34→import { DataTable, type Column } from "@/components/crm/data-table"
+    35→import { StatCard } from "@/components/ui/stat-card"
+    36→import { StatusBadge } from "@/components/ui/status-badge"
+    37→import { Skeleton } from "@/components/ui/skeleton"
+    38→import { ScrollArea } from "@/components/ui/scroll-area"
+    39→import { Separator } from "@/components/ui/separator"
+    40→import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+    41→import { useUIStore } from "@/lib/store"
+    42→import {
+    43→  dealStageTone, formatCurrency, formatDate, formatRelative,
+    44→  formatDateTime, colorFromString, initials,
+    45→} from "@/lib/format"
+    46→import { cn } from "@/lib/utils"
+    47→
+    48→// ---- Types ----
+    49→interface Opportunity {
+    50→  id: string
+    51→  title: string
+    52→  value: number
+    53→  currency: string
+    54→  stage: string
+    55→  probability: number
+    56→  expectedClose: string | null
+    57→  source: string | null
+    58→  type: string
+    59→  ownerId: string | null
+    60→  competitors: string | null
+    61→  lostReason: string | null
+    62→  wonAt: string | null
+    63→  createdAt: string
+    64→  updatedAt?: string
+    65→  customer: { id: string; name: string; email?: string | null; phone?: string | null; segment?: string | null } | null
+    66→}
+    67→
+    68→interface CustomerOption { id: string; name: string; email?: string | null; segment?: string | null }
+    69→
+    70→interface Activity {
+    71→  id: string
+    72→  type: string
+    73→  title: string
+    74→  description: string | null
+    75→  performedBy: string | null
+    76→  occurredAt: string
+    77→  outcome: string | null
+    78→  direction: string | null
+    79→  duration: number | null
+    80→}
+    81→
+    82→// ---- Constants ----
+    83→const STAGES = ["Prospecting", "Qualification", "Proposal", "Negotiation", "Closed Won", "Closed Lost"]
+    84→const STAGE_COLORS: Record<string, string> = {
+    85→  Prospecting: "bg-muted-foreground",
+    86→  Qualification: "bg-violet-500",
+    87→  Proposal: "bg-sky-500",
+    88→  Negotiation: "bg-primary",
+    89→  "Closed Won": "bg-emerald-500",
+    90→  "Closed Lost": "bg-rose-500",
+    91→}
+    92→const DEAL_TYPES = ["New Business", "Expansion", "Renewal", "Upsell"]
+    93→const SOURCES = ["Website", "Referral", "Cold Call", "LinkedIn", "Event", "Email Campaign", "Google Ads", "Partner", "Existing Customer", "Trade Show"]
+    94→const OWNERS = [
+    95→  { id: "u1", name: "Sarah Chen" },
+    96→  { id: "u2", name: "Marcus Reed" },
+    97→  { id: "u3", name: "Priya Patel" },
+    98→  { id: "u4", name: "Diego Torres" },
+    99→  { id: "u5", name: "Aiko Tanaka" },
+   100→]
+   101→const ACTIVITY_TYPES = ["Call", "Email", "Meeting", "Note", "Task", "Visit", "WhatsApp"]
+   102→
+   103→function ownerName(id: string | null | undefined): string {
+   104→  return OWNERS.find((o) => o.id === id)?.name || id || "Unassigned"
+   105→}
+   106→
+   107→// ============================================================
+   108→// Main Module
+   109→// ============================================================
+   110→export function OpportunitiesModule() {
+   111→  const setRoute = useUIStore((s) => s.setRoute)
+   112→  const [opps, setOpps] = React.useState<Opportunity[]>([])
+   113→  const [loading, setLoading] = React.useState(true)
+   114→  const [view, setView] = React.useState<"kanban" | "table">("kanban")
+   115→  const [createOpen, setCreateOpen] = React.useState(false)
+   116→  const [editing, setEditing] = React.useState<Opportunity | null>(null)
+   117→  const [viewing, setViewing] = React.useState<Opportunity | null>(null)
+   118→
+   119→  const load = React.useCallback(async () => {
+   120→    setLoading(true)
+   121→    try {
+   122→      const res = await fetch("/api/opportunities")
+   123→      if (res.ok) setOpps(await res.json())
+   124→    } catch {
+   125→      toast.error("Failed to load deals")
+   126→    } finally {
+   127→      setLoading(false)
+   128→    }
+   129→  }, [])
+   130→
+   131→  React.useEffect(() => { load() }, [load])
+   132→
+   133→  const moveOpp = async (id: string, _from: string, to: string) => {
+   134→    const prev = opps
+   135→    setOpps((os) => os.map((o) => (o.id === id ? { ...o, stage: to } : o)))
+   136→    try {
+   137→      await fetch(`/api/opportunities/${id}`, {
+   138→        method: "PATCH",
+   139→        headers: { "Content-Type": "application/json" },
+   140→        body: JSON.stringify({ stage: to }),
+   141→      })
+   142→      toast.success(`Deal moved to ${to}`)
+   143→    } catch {
+   144→      setOpps(prev)
+   145→      toast.error("Failed to update deal")
+   146→    }
+   147→  }
+   148→
+   149→  const deleteOpp = async (id: string) => {
+   150→    const prev = opps
+   151→    setOpps((os) => os.filter((o) => o.id !== id))
+   152→    if (viewing?.id === id) setViewing(null)
+   153→    try {
+   154→      await fetch(`/api/opportunities/${id}`, { method: "DELETE" })
+   155→      toast.success("Deal deleted")
+   156→    } catch {
+   157→      setOpps(prev)
+   158→      toast.error("Failed to delete deal")
+   159→    }
+   160→  }
+   161→
+   162→  const exportCsv = () => {
+   163→    const headers = ["Title", "Customer", "Stage", "Value", "Probability", "Type", "Source", "Owner", "Expected Close", "Won At", "Lost Reason", "Created"]
+   164→    const rows = opps.map((o) => [
+   165→      o.title,
+   166→      o.customer?.name || "—",
+   167→      o.stage,
+   168→      String(o.value),
+   169→      `${o.probability}%`,
+   170→      o.type,
+   171→      o.source || "—",
+   172→      ownerName(o.ownerId),
+   173→      o.expectedClose ? formatDate(o.expectedClose, "yyyy-MM-dd") : "—",
+   174→      o.wonAt ? formatDate(o.wonAt, "yyyy-MM-dd") : "—",
+   175→      o.lostReason || "—",
+   176→      formatDate(o.createdAt, "yyyy-MM-dd"),
+   177→    ])
+   178→    const csv = [headers, ...rows]
+   179→      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
+   180→      .join("\n")
+   181→    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" })
+   182→    const url = URL.createObjectURL(blob)
+   183→    const a = document.createElement("a")
+   184→    a.href = url
+   185→    a.download = `deals-${new Date().toISOString().slice(0, 10)}.csv`
+   186→    a.click()
+   187→    URL.revokeObjectURL(url)
+   188→    toast.success(`Exported ${rows.length} deals`)
+   189→  }
+   190→
+   191→  // Stats
+   192→  const activeOpps = opps.filter((o) => !o.stage.startsWith("Closed"))
+   193→  const wonOpps = opps.filter((o) => o.stage === "Closed Won")
+   194→  const totalPipeline = activeOpps.reduce((s, o) => s + o.value, 0)
+   195→  const totalWon = wonOpps.reduce((s, o) => s + o.value, 0)
+   196→  const weightedPipeline = activeOpps.reduce((s, o) => s + (o.value * o.probability) / 100, 0)
+   197→  const avgDeal = wonOpps.length > 0 ? totalWon / wonOpps.length : 0
+   198→
+   199→  const columns: KanbanColumn<Opportunity>[] = STAGES.map((stage) => ({
+   200→    id: stage,
+   201→    title: stage,
+   202→    color: STAGE_COLORS[stage],
+   203→    items: opps.filter((o) => o.stage === stage),
+   204→  }))
+   205→
+   206→  const tableColumns: Column<Opportunity>[] = [
+   207→    {
+   208→      key: "title",
+   209→      header: "Deal",
+   210→      sortable: true,
+   211→      sortValue: (r) => r.title.toLowerCase(),
+   212→      cell: (r) => (
+   213→        <div className="min-w-0">
+   214→          <p className="text-sm font-semibold truncate">{r.title}</p>
+   215→          {r.customer && (
+   216→            <p className="text-xs text-muted-foreground flex items-center gap-1 truncate">
+   217→              <Building2 className="h-3 w-3 shrink-0" /> {r.customer.name}
+   218→            </p>
+   219→          )}
+   220→        </div>
+   221→      ),
+   222→    },
+   223→    {
+   224→      key: "stage",
+   225→      header: "Stage",
+   226→      sortable: true,
+   227→      sortValue: (r) => r.stage,
+   228→      cell: (r) => <StatusBadge tone={dealStageTone(r.stage)} size="sm" dot>{r.stage}</StatusBadge>,
+   229→    },
+   230→    {
+   231→      key: "value",
+   232→      header: "Value",
+   233→      sortable: true,
+   234→      sortValue: (r) => r.value,
+   235→      cell: (r) => (
+   236→        <span className={cn(
+   237→          "text-sm font-bold tabular-nums",
+   238→          r.stage === "Closed Won" && "text-emerald-600 dark:text-emerald-400",
+   239→          r.stage === "Closed Lost" && "text-rose-500 line-through",
+   240→        )}>
+   241→          {formatCurrency(r.value, "INR", true)}
+   242→        </span>
+   243→      ),
+   244→    },
+   245→    {
+   246→      key: "probability",
+   247→      header: "Probability",
+   248→      cell: (r) => (
+   249→        <div className="flex items-center gap-2 w-28">
+   250→          <Progress value={r.probability} className="h-1.5" />
+   251→          <span className="text-xs font-medium tabular-nums w-8">{r.probability}%</span>
+   252→        </div>
+   253→      ),
+   254→    },
+   255→    {
+   256→      key: "type",
+   257→      header: "Type",
+   258→      cell: (r) => <Badge variant="outline" className="text-[10px]">{r.type}</Badge>,
+   259→    },
+   260→    {
+   261→      key: "expectedClose",
+   262→      header: "Close Date",
+   263→      sortable: true,
+   264→      sortValue: (r) => r.expectedClose || "",
+   265→      cell: (r) => (
+   266→        <span className="text-xs text-muted-foreground flex items-center gap-1">
+   267→          <Calendar className="h-3 w-3" /> {r.expectedClose ? formatDate(r.expectedClose, "MMM d, yyyy") : "—"}
+   268→        </span>
+   269→      ),
+   270→    },
+   271→    {
+   272→      key: "owner",
+   273→      header: "Owner",
+   274→      cell: (r) => (
+   275→        <div className="flex items-center gap-1.5">
+   276→          <Avatar className="h-6 w-6">
+   277→            <AvatarFallback className={cn("text-[9px] font-semibold", colorFromString(ownerName(r.ownerId)))}>
+   278→              {initials(ownerName(r.ownerId))}
+   279→            </AvatarFallback>
+   280→          </Avatar>
+   281→          <span className="text-xs hidden sm:inline">{ownerName(r.ownerId)}</span>
+   282→        </div>
+   283→      ),
+   284→    },
+   285→  ]
+   286→
+   287→  return (
+   288→    <ModuleContainer>
+   289→      <PageHeader
+   290→        title="Sales Pipeline"
+   291→        description="Drag deals across stages to update your pipeline"
+   292→        icon={Target}
+   293→        actions={
+   294→          <>
+   295→            <Button size="sm" variant="outline" className="gap-1.5" onClick={exportCsv} disabled={loading || opps.length === 0}>
+   296→              <Download className="h-4 w-4" /> Export
+   297→            </Button>
+   298→            <Button
+   299→              size="sm"
+   300→              className="gradient-brand text-white shadow-brand gap-1.5"
+   301→              onClick={() => { setEditing(null); setCreateOpen(true) }}
+   302→            >
+   303→              <Plus className="h-4 w-4" /> New Deal
+   304→            </Button>
+   305→          </>
+   306→        }
+   307→      />
+   308→
+   309→      {/* KPI cards */}
+   310→      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+   311→        <StatCard title="Open Pipeline" value={formatCurrency(totalPipeline, "INR", true)} icon={Target} gradient="brand" subtitle={`${activeOpps.length} active deals`} />
+   312→        <StatCard title="Weighted Forecast" value={formatCurrency(weightedPipeline, "INR", true)} icon={TrendingUp} gradient="amber" subtitle="Based on probability" />
+   313→        <StatCard title="Won This Period" value={formatCurrency(totalWon, "INR", true)} icon={Trophy} gradient="violet" subtitle={`${wonOpps.length} deals won`} />
+   314→        <StatCard title="Avg Deal Size" value={formatCurrency(avgDeal, "INR", true)} icon={DollarSign} gradient="teal" subtitle="Closed won average" />
+   315→      </div>
+   316→
+   317→      {/* View toggle */}
+   318→      <div className="flex items-center justify-between">
+   319→        <Tabs value={view} onValueChange={(v) => setView(v as "kanban" | "table")}>
+   320→          <TabsList className="h-9">
+   321→            <TabsTrigger value="kanban" className="text-xs gap-1.5"><LayoutGrid className="h-3.5 w-3.5" /> Board</TabsTrigger>
+   322→            <TabsTrigger value="table" className="text-xs gap-1.5"><List className="h-3.5 w-3.5" /> Table</TabsTrigger>
+   323→          </TabsList>
+   324→        </Tabs>
+   325→        <span className="text-xs text-muted-foreground hidden sm:inline">{opps.length} deals</span>
+   326→      </div>
+   327→
+   328→      {view === "kanban" ? (
+   329→        loading ? (
+   330→          <div className="flex gap-3 overflow-x-auto pb-2 -mx-3 px-3 sm:mx-0 sm:px-0 scrollbar-none">
+   331→            {STAGES.map((s) => <Skeleton key={s} className="w-[85vw] max-w-[300px] sm:w-[300px] h-96 rounded-xl shrink-0" />)}
+   332→          </div>
+   333→        ) : (
+   334→          <KanbanBoard
+   335→            columns={columns}
+   336→            onMove={moveOpp}
+   337→            renderItem={(opp) => (
+   338→              <DealCard
+   339→                opp={opp}
+   340→                onView={() => setViewing(opp)}
+   341→                onEdit={() => { setEditing(opp); setCreateOpen(true) }}
+   342→                onDelete={() => deleteOpp(opp.id)}
+   343→              />
+   344→            )}
+   345→            renderColumnHeader={(col) => (
+   346→              <div className="flex items-center justify-between px-3 py-2.5 border-b border-border/50 bg-muted/30">
+   347→                <div className="flex items-center gap-2">
+   348→                  <span className={cn("h-2 w-2 rounded-full", col.color)} />
+   349→                  <span className="text-sm font-semibold">{col.title}</span>
+   350→                  <Badge variant="secondary" className="text-[10px] h-4 px-1.5">{col.items.length}</Badge>
+   351→                </div>
+   352→                <span className="text-xs text-muted-foreground tabular-nums">
+   353→                  {formatCurrency(col.items.reduce((s, o) => s + o.value, 0), "INR", true)}
+   354→                </span>
+   355→              </div>
+   356→            )}
+   357→          />
+   358→        )
+   359→      ) : (
+   360→        <Card>
+   361→          <CardContent className="p-0">
+   362→            {loading ? (
+   363→              <div className="space-y-2 p-4">
+   364→                {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+   365→              </div>
+   366→            ) : (
+   367→              <DataTable
+   368→                columns={tableColumns}
+   369→                data={opps}
+   370→                searchKeys={["title", "stage", "type", "source"]}
+   371→                searchPlaceholder="Search deals…"
+   372→                pageSize={10}
+   373→                onRowClick={(r) => setViewing(r)}
+   374→                rowActions={(r) => (
+   375→                  <DropdownMenu>
+   376→                    <DropdownMenuTrigger asChild>
+   377→                      <button className="h-7 w-7 flex items-center justify-center rounded-md hover:bg-muted text-muted-foreground">
+   378→                        <MoreHorizontal className="h-4 w-4" />
+   379→                      </button>
+   380→                    </DropdownMenuTrigger>
+   381→                    <DropdownMenuContent align="end" className="w-40">
+   382→                      <DropdownMenuItem onClick={() => setViewing(r)}>
+   383→                        <Eye className="h-3.5 w-3.5 mr-2" /> View Details
+   384→                      </DropdownMenuItem>
+   385→                      <DropdownMenuItem onClick={() => { setEditing(r); setCreateOpen(true) }}>
+   386→                        <Pencil className="h-3.5 w-3.5 mr-2" /> Edit Deal
+   387→                      </DropdownMenuItem>
+   388→                      <DropdownMenuItem onClick={() => setRoute("quotations")}>
+   389→                        <FileText className="h-3.5 w-3.5 mr-2" /> Create Quotation
+   390→                      </DropdownMenuItem>
+   391→                      <DropdownMenuSeparator />
+   392→                      <DropdownMenuItem className="text-rose-600" onClick={() => deleteOpp(r.id)}>
+   393→                        <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
+   394→                      </DropdownMenuItem>
+   395→                    </DropdownMenuContent>
+   396→                  </DropdownMenu>
+   397→                )}
+   398→              />
+   399→            )}
+   400→          </CardContent>
+   401→        </Card>
+   402→      )}
+   403→
+   404→      {/* Create / Edit dialog */}
+   405→      <CreateEditDealDialog
+   406→        open={createOpen}
+   407→        onOpenChange={(o) => { setCreateOpen(o); if (!o) setEditing(null) }}
+   408→        deal={editing}
+   409→        onSaved={load}
+   410→      />
+   411→
+   412→      {/* View dialog */}
+   413→      <ViewDealDialog
+   414→        deal={viewing}
+   415→        open={!!viewing}
+   416→        onOpenChange={(o) => !o && setViewing(null)}
+   417→        onEdit={(d) => { setViewing(null); setEditing(d); setCreateOpen(true) }}
+   418→        onDelete={(id) => deleteOpp(id)}
+   419→        onGoQuotations={() => setRoute("quotations")}
+   420→      />
+   421→    </ModuleContainer>
+   422→  )
+   423→}
+   424→
+   425→// ============================================================
+   426→// Deal Card (Kanban)
+   427→// ============================================================
+   428→function DealCard({
+   429→  opp, onView, onEdit, onDelete,
+   430→}: {
+   431→  opp: Opportunity
+   432→  onView: () => void
+   433→  onEdit: () => void
+   434→  onDelete: () => void
+   435→}) {
+   436→  const owner = OWNERS.find((o) => o.id === opp.ownerId)
+   437→  const isWon = opp.stage === "Closed Won"
+   438→  const isLost = opp.stage === "Closed Lost"
+   439→  return (
+   440→    <motion.div layout className="group cursor-grab active:cursor-grabbing rounded-lg border border-border/60 bg-card p-3 shadow-sm transition-all hover:shadow-md hover:border-primary/30">
+   441→      <div className="flex items-start justify-between gap-2">
+   442→        <button
+   443→          onClick={onView}
+   444→          className="text-xs font-semibold leading-snug line-clamp-2 flex-1 text-left hover:text-primary transition-colors"
+   445→        >
+   446→          {opp.title}
+   447→        </button>
+   448→        <DropdownMenu>
+   449→          <DropdownMenuTrigger asChild>
+   450→            <button
+   451→              className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0 h-5 w-5 flex items-center justify-center rounded hover:bg-muted"
+   452→              onClick={(e) => e.stopPropagation()}
+   453→            >
+   454→              <MoreHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
+   455→            </button>
+   456→          </DropdownMenuTrigger>
+   457→          <DropdownMenuContent align="end" className="w-40" onClick={(e) => e.stopPropagation()}>
+   458→            <DropdownMenuItem onClick={onView}>
+   459→              <Eye className="h-3 w-3 mr-2" /> View Details
+   460→            </DropdownMenuItem>
+   461→            <DropdownMenuItem onClick={onEdit}>
+   462→              <Pencil className="h-3 w-3 mr-2" /> Edit Deal
+   463→            </DropdownMenuItem>
+   464→            <DropdownMenuSeparator />
+   465→            <DropdownMenuItem className="text-rose-600" onClick={onDelete}>
+   466→              <Trash2 className="h-3 w-3 mr-2" /> Delete
+   467→            </DropdownMenuItem>
+   468→          </DropdownMenuContent>
+   469→        </DropdownMenu>
+   470→      </div>
+   471→      {opp.customer && (
+   472→        <button onClick={onView} className="mt-1.5 flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground">
+   473→          <Building2 className="h-2.5 w-2.5" /> {opp.customer.name}
+   474→        </button>
+   475→      )}
+   476→      <div className="mt-2 flex items-center justify-between">
+   477→        <span className={cn("text-base font-bold tabular-nums", isWon ? "text-emerald-600 dark:text-emerald-400" : isLost ? "text-rose-500 line-through" : "")}>
+   478→          {formatCurrency(opp.value, "INR", true)}
+   479→        </span>
+   480→        <Badge variant="outline" className="text-[9px] py-0 px-1.5">{opp.type}</Badge>
+   481→      </div>
+   482→      {!isWon && !isLost && (
+   483→        <div className="mt-2 flex items-center gap-2">
+   484→          <Progress value={opp.probability} className="h-1" />
+   485→          <span className="text-[10px] font-medium tabular-nums w-7">{opp.probability}%</span>
+   486→        </div>
+   487→      )}
+   488→      {isLost && opp.lostReason && (
+   489→        <p className="mt-1 text-[10px] text-rose-500">Lost: {opp.lostReason}</p>
+   490→      )}
+   491→      <div className="mt-2 flex items-center justify-between border-t border-border/40 pt-2">
+   492→        {opp.expectedClose && (
+   493→          <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+   494→            <Calendar className="h-2.5 w-2.5" /> {formatDate(opp.expectedClose, "MMM d")}
+   495→          </span>
+   496→        )}
+   497→        {owner && (
+   498→          <div className="flex items-center gap-1 ml-auto">
+   499→            <div className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[8px] font-bold", colorFromString(owner.name))}>
+   500→              {initials(owner.name)}
+   501→            </div>
+   502→          </div>
+   503→        )}
+   504→      </div>
+   505→    </motion.div>
+   506→  )
+   507→}
+   508→
+   509→// ============================================================
+   510→// Create / Edit Deal Dialog
+   511→// ============================================================
+   512→function CreateEditDealDialog({
+   513→  open, onOpenChange, onSaved, deal,
+   514→}: {
+   515→  open: boolean
+   516→  onOpenChange: (o: boolean) => void
+   517→  onSaved: () => void
+   518→  deal: Opportunity | null
+   519→}) {
+   520→  const isEdit = !!deal
+   521→  const [saving, setSaving] = React.useState(false)
+   522→  const [customers, setCustomers] = React.useState<CustomerOption[]>([])
+   523→  const [customersLoading, setCustomersLoading] = React.useState(false)
+   524→  const [form, setForm] = React.useState({
+   525→    title: "",
+   526→    customerId: "",
+   527→    value: "",
+   528→    stage: "Prospecting",
+   529→    probability: 20,
+   530→    expectedClose: "",
+   531→    type: "New Business",
+   532→    source: "",
+   533→    ownerId: "u1",
+   534→  })
+   535→
+   536→  // Load customer options when dialog opens
+   537→  React.useEffect(() => {
+   538→    if (!open) return
+   539→    setCustomersLoading(true)
+   540→    fetch("/api/customers?light=1")
+   541→      .then((r) => r.ok ? r.json() : [])
+   542→      .then((data: CustomerOption[]) => setCustomers(data))
+   543→      .catch(() => setCustomers([]))
+   544→      .finally(() => setCustomersLoading(false))
+   545→  }, [open])
+   546→
+   547→  // Pre-fill form when editing
+   548→  React.useEffect(() => {
+   549→    if (!open) return
+   550→    if (deal) {
+   551→      setForm({
+   552→        title: deal.title || "",
+   553→        customerId: deal.customer?.id || "",
+   554→        value: String(deal.value ?? ""),
+   555→        stage: deal.stage || "Prospecting",
+   556→        probability: deal.probability ?? 20,
+   557→        expectedClose: deal.expectedClose ? deal.expectedClose.slice(0, 10) : "",
+   558→        type: deal.type || "New Business",
+   559→        source: deal.source || "",
+   560→        ownerId: deal.ownerId || "u1",
+   561→      })
+   562→    } else {
+   563→      setForm({
+   564→        title: "", customerId: "", value: "", stage: "Prospecting",
+   565→        probability: 20, expectedClose: "", type: "New Business", source: "", ownerId: "u1",
+   566→      })
+   567→    }
+   568→  }, [open, deal])
+   569→
+   570→  const submit = async () => {
+   571→    if (!form.title.trim()) {
+   572→      toast.error("Deal title is required")
+   573→      return
+   574→    }
+   575→    if (!form.value || Number(form.value) <= 0) {
+   576→      toast.error("Please enter a valid deal value")
+   577→      return
+   578→    }
+   579→    setSaving(true)
+   580→    const payload = {
+   581→      title: form.title.trim(),
+   582→      customerId: form.customerId || null,
+   583→      value: Number(form.value),
+   584→      stage: form.stage,
+   585→      probability: Number(form.probability),
+   586→      expectedClose: form.expectedClose || null,
+   587→      type: form.type,
+   588→      source: form.source || null,
+   589→      ownerId: form.ownerId,
+   590→    }
+   591→    try {
+   592→      const res = isEdit && deal
+   593→        ? await fetch(`/api/opportunities/${deal.id}`, {
+   594→            method: "PATCH",
+   595→            headers: { "Content-Type": "application/json" },
+   596→            body: JSON.stringify(payload),
+   597→          })
+   598→        : await fetch("/api/opportunities", {
+   599→            method: "POST",
+   600→            headers: { "Content-Type": "application/json" },
+   601→            body: JSON.stringify(payload),
+   602→          })
+   603→      if (!res.ok) throw new Error()
+   604→      toast.success(isEdit ? "Deal updated successfully" : "Deal created successfully")
+   605→      onOpenChange(false)
+   606→      onSaved()
+   607→    } catch {
+   608→      toast.error(isEdit ? "Failed to update deal" : "Failed to create deal")
+   609→    } finally {
+   610→      setSaving(false)
+   611→    }
+   612→  }
+   613→
+   614→  return (
+   615→    <Dialog open={open} onOpenChange={onOpenChange}>
+   616→      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+   617→        <DialogHeader>
+   618→          <DialogTitle>{isEdit ? "Edit Deal" : "Create New Deal"}</DialogTitle>
+   619→          <DialogDescription>
+   620→            {isEdit ? "Update deal details and pipeline information" : "Add a new opportunity to your sales pipeline"}
+   621→          </DialogDescription>
+   622→        </DialogHeader>
+   623→        <div className="grid gap-3 py-2">
+   624→          <div className="space-y-1.5">
+   625→            <Label className="text-xs">Deal Title *</Label>
+   626→            <Input
+   627→              value={form.title}
+   628→              onChange={(e) => setForm({ ...form, title: e.target.value })}
+   629→              placeholder="Enterprise software license — Q4"
+   630→            />
+   631→          </div>
+   632→
+   633→          <div className="space-y-1.5">
+   634→            <Label className="text-xs">Customer</Label>
+   635→            <Select
+   636→              value={form.customerId}
+   637→              onValueChange={(v) => setForm({ ...form, customerId: v })}
+   638→              disabled={customersLoading}
+   639→            >
+   640→              <SelectTrigger><SelectValue placeholder={customersLoading ? "Loading customers…" : "Select customer (optional)"} /></SelectTrigger>
+   641→              <SelectContent>
+   642→                {customers.map((c) => (
+   643→                  <SelectItem key={c.id} value={c.id}>
+   644→                    {c.name}{c.segment ? ` · ${c.segment}` : ""}
+   645→                  </SelectItem>
+   646→                ))}
+   647→              </SelectContent>
+   648→            </Select>
+   649→          </div>
+   650→
+   651→          <div className="grid grid-cols-2 gap-3">
+   652→            <div className="space-y-1.5">
+   653→              <Label className="text-xs">Deal Value (₹) *</Label>
+   654→              <Input
+   655→                type="number"
+   656→                value={form.value}
+   657→                onChange={(e) => setForm({ ...form, value: e.target.value })}
+   658→                placeholder="500000"
+   659→              />
+   660→            </div>
+   661→            <div className="space-y-1.5">
+   662→              <Label className="text-xs">Stage</Label>
+   663→              <Select value={form.stage} onValueChange={(v) => setForm({ ...form, stage: v })}>
+   664→                <SelectTrigger><SelectValue /></SelectTrigger>
+   665→                <SelectContent>
+   666→                  {STAGES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+   667→                </SelectContent>
+   668→              </Select>
+   669→            </div>
+   670→          </div>
+   671→
+   672→          <div className="space-y-2">
+   673→            <div className="flex items-center justify-between">
+   674→              <Label className="text-xs">Probability</Label>
+   675→              <span className="text-xs font-bold tabular-nums text-primary">{form.probability}%</span>
+   676→            </div>
+   677→            <Slider
+   678→              value={[form.probability]}
+   679→              min={0}
+   680→              max={100}
+   681→              step={5}
+   682→              onValueChange={(v) => setForm({ ...form, probability: v[0] })}
+   683→            />
+   684→            <div className="flex justify-between text-[10px] text-muted-foreground">
+   685→              <span>0%</span><span>50%</span><span>100%</span>
+   686→            </div>
+   687→          </div>
+   688→
+   689→          <div className="grid grid-cols-2 gap-3">
+   690→            <div className="space-y-1.5">
+   691→              <Label className="text-xs">Expected Close Date</Label>
+   692→              <Input
+   693→                type="date"
+   694→                value={form.expectedClose}
+   695→                onChange={(e) => setForm({ ...form, expectedClose: e.target.value })}
+   696→              />
+   697→            </div>
+   698→            <div className="space-y-1.5">
+   699→              <Label className="text-xs">Deal Type</Label>
+   700→              <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
+   701→                <SelectTrigger><SelectValue /></SelectTrigger>
+   702→                <SelectContent>
+   703→                  {DEAL_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+   704→                </SelectContent>
+   705→              </Select>
+   706→            </div>
+   707→          </div>
+   708→
+   709→          <div className="grid grid-cols-2 gap-3">
+   710→            <div className="space-y-1.5">
+   711→              <Label className="text-xs">Source</Label>
+   712→              <Select value={form.source} onValueChange={(v) => setForm({ ...form, source: v })}>
+   713→                <SelectTrigger><SelectValue placeholder="Select source" /></SelectTrigger>
+   714→                <SelectContent>
+   715→                  {SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+   716→                </SelectContent>
+   717→              </Select>
+   718→            </div>
+   719→            <div className="space-y-1.5">
+   720→              <Label className="text-xs">Owner</Label>
+   721→              <Select value={form.ownerId} onValueChange={(v) => setForm({ ...form, ownerId: v })}>
+   722→                <SelectTrigger><SelectValue /></SelectTrigger>
+   723→                <SelectContent>
+   724→                  {OWNERS.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}
+   725→                </SelectContent>
+   726→              </Select>
+   727→            </div>
+   728→          </div>
+   729→        </div>
+   730→        <DialogFooter>
+   731→          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+   732→          <Button onClick={submit} disabled={saving} className="gradient-brand text-white">
+   733→            {saving ? (isEdit ? "Saving…" : "Creating…") : (isEdit ? "Save Changes" : "Create Deal")}
+   734→          </Button>
+   735→        </DialogFooter>
+   736→      </DialogContent>
+   737→    </Dialog>
+   738→  )
+   739→}
+   740→
+   741→// ============================================================
+   742→// View Deal Dialog
+   743→// ============================================================
+   744→function ViewDealDialog({
+   745→  deal, open, onOpenChange, onEdit, onDelete, onGoQuotations,
+   746→}: {
+   747→  deal: Opportunity | null
+   748→  open: boolean
+   749→  onOpenChange: (o: boolean) => void
+   750→  onEdit: (d: Opportunity) => void
+   751→  onDelete: (id: string) => void
+   752→  onGoQuotations: () => void
+   753→}) {
+   754→  const [activities, setActivities] = React.useState<Activity[]>([])
+   755→  const [actLoading, setActLoading] = React.useState(false)
+   756→  const [logOpen, setLogOpen] = React.useState(false)
+   757→
+   758→  React.useEffect(() => {
+   759→    if (!open || !deal) return
+   760→    setActLoading(true)
+   761→    fetch("/api/activities")
+   762→      .then((r) => r.ok ? r.json() : [])
+   763→      .then((data: Activity[]) => {
+   764→        // Filter activities for this opportunity
+   765→        setActivities(data.filter((a) => (a as Activity & { opportunityId?: string }).opportunityId === deal.id))
+   766→      })
+   767→      .catch(() => setActivities([]))
+   768→      .finally(() => setActLoading(false))
+   769→  }, [open, deal])
+   770→
+   771→  if (!deal) return null
+   772→  const owner = OWNERS.find((o) => o.id === deal.ownerId)
+   773→  const isWon = deal.stage === "Closed Won"
+   774→  const isLost = deal.stage === "Closed Lost"
+   775→  const weightedValue = (deal.value * deal.probability) / 100
+   776→
+   777→  return (
+   778→    <>
+   779→      <Dialog open={open} onOpenChange={onOpenChange}>
+   780→        <DialogContent className="sm:max-w-2xl max-h-[92vh] overflow-y-auto">
+   781→          <DialogHeader>
+   782→            <div className="flex items-start justify-between gap-3 pr-8">
+   783→              <div className="min-w-0">
+   784→                <DialogTitle className="text-lg leading-snug">{deal.title}</DialogTitle>
+   785→                <DialogDescription className="mt-1">
+   786→                  {deal.customer?.name ? deal.customer.name : "No customer linked"} · {deal.type}
+   787→                </DialogDescription>
+   788→              </div>
+   789→              <StatusBadge tone={dealStageTone(deal.stage)} dot>{deal.stage}</StatusBadge>
+   790→            </div>
+   791→          </DialogHeader>
+   792→
+   793→          <div className="space-y-5 py-2">
+   794→            {/* Value hero */}
+   795→            <div className={cn(
+   796→              "rounded-xl p-4 border",
+   797→              isWon ? "bg-emerald-500/5 border-emerald-500/20" :
+   798→              isLost ? "bg-rose-500/5 border-rose-500/20" :
+   799→              "bg-primary/5 border-primary/20"
+   800→            )}>
+   801→              <div className="grid grid-cols-3 gap-3">
+   802→                <div>
+   803→                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+   804→                    <DollarSign className="h-3 w-3" /> Deal Value
+   805→                  </p>
+   806→                  <p className={cn(
+   807→                    "text-lg font-bold tabular-nums",
+   808→                    isWon ? "text-emerald-600 dark:text-emerald-400" : isLost ? "text-rose-500 line-through" : ""
+   809→                  )}>
+   810→                    {formatCurrency(deal.value, "INR", true)}
+   811→                  </p>
+   812→                </div>
+   813→                <div>
+   814→                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+   815→                    <Percent className="h-3 w-3" /> Probability
+   816→                  </p>
+   817→                  <p className="text-lg font-bold tabular-nums">{deal.probability}%</p>
+   818→                </div>
+   819→                <div>
+   820→                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+   821→                    <TrendingUp className="h-3 w-3" /> Weighted
+   822→                  </p>
+   823→                  <p className="text-lg font-bold tabular-nums text-primary">
+   824→                    {formatCurrency(weightedValue, "INR", true)}
+   825→                  </p>
+   826→                </div>
+   827→              </div>
+   828→            </div>
+   829→
+   830→            {/* Details grid */}
+   831→            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+   832→              <DetailField icon={Calendar} label="Expected Close" value={deal.expectedClose ? formatDate(deal.expectedClose, "MMM d, yyyy") : "—"} />
+   833→              <DetailField icon={Tag} label="Type" value={deal.type} />
+   834→              <DetailField icon={Target} label="Source" value={deal.source || "—"} />
+   835→              <DetailField icon={User} label="Owner" value={owner?.name || "Unassigned"} />
+   836→              <DetailField icon={Clock} label="Created" value={formatDate(deal.createdAt)} />
+   837→              <DetailField icon={Trophy} label="Won At" value={deal.wonAt ? formatDate(deal.wonAt) : "—"} />
+   838→            </div>
+   839→
+   840→            {/* Customer info */}
+   841→            {deal.customer && (
+   842→              <div className="rounded-lg border border-border/60 p-3">
+   843→                <p className="text-xs font-semibold mb-2 flex items-center gap-1.5">
+   844→                  <Building2 className="h-3.5 w-3.5 text-primary" /> Customer
+   845→                </p>
+   846→                <div className="flex items-start gap-3">
+   847→                  <Avatar className="h-9 w-9">
+   848→                    <AvatarFallback className={cn("text-xs font-semibold", colorFromString(deal.customer.name))}>
+   849→                      {initials(deal.customer.name)}
+   850→                    </AvatarFallback>
+   851→                  </Avatar>
+   852→                  <div className="min-w-0 flex-1 text-sm">
+   853→                    <p className="font-medium truncate">{deal.customer.name}</p>
+   854→                    <div className="flex flex-col gap-0.5 mt-1 text-xs text-muted-foreground">
+   855→                      {deal.customer.email && (
+   856→                        <span className="flex items-center gap-1"><Mail className="h-3 w-3" /> {deal.customer.email}</span>
+   857→                      )}
+   858→                      {deal.customer.phone && (
+   859→                        <span className="flex items-center gap-1"><Phone className="h-3 w-3" /> {deal.customer.phone}</span>
+   860→                      )}
+   861→                      {deal.customer.segment && (
+   862→                        <span className="flex items-center gap-1"><Globe className="h-3 w-3" /> {deal.customer.segment}</span>
+   863→                      )}
+   864→                    </div>
+   865→                  </div>
+   866→                </div>
+   867→              </div>
+   868→            )}
+   869→
+   870→            {/* Lost reason */}
+   871→            {isLost && deal.lostReason && (
+   872→              <div className="rounded-lg border border-rose-500/30 bg-rose-500/5 p-3">
+   873→                <p className="text-xs font-semibold text-rose-700 dark:text-rose-300 flex items-center gap-1.5">
+   874→                  <AlertTriangle className="h-3.5 w-3.5" /> Lost Reason
+   875→                </p>
+   876→                <p className="text-sm mt-1 text-rose-700 dark:text-rose-300">{deal.lostReason}</p>
+   877→              </div>
+   878→            )}
+   879→
+   880→            {/* Competitors */}
+   881→            {deal.competitors && (
+   882→              <div className="rounded-lg border border-border/60 p-3">
+   883→                <p className="text-xs font-semibold mb-1">Competitors</p>
+   884→                <p className="text-sm text-muted-foreground">{deal.competitors}</p>
+   885→              </div>
+   886→            )}
+   887→
+   888→            {/* Activity timeline */}
+   889→            <div className="space-y-2">
+   890→              <div className="flex items-center justify-between">
+   891→                <p className="text-sm font-semibold flex items-center gap-1.5">
+   892→                  <ActivityIcon className="h-4 w-4 text-primary" /> Activity Timeline
+   893→                </p>
+   894→                <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" onClick={() => setLogOpen(true)}>
+   895→                  <Plus className="h-3 w-3" /> Log Activity
+   896→                </Button>
+   897→              </div>
+   898→              {actLoading ? (
+   899→                <div className="space-y-2">
+   900→                  {Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
+   901→                </div>
+   902→              ) : activities.length === 0 ? (
+   903→                <div className="rounded-lg border border-dashed border-border/60 p-4 text-center text-xs text-muted-foreground">
+   904→                  No activities logged yet. Click "Log Activity" to add one.
+   905→                </div>
+   906→              ) : (
+   907→                <ScrollArea className="max-h-64">
+   908→                  <div className="space-y-2 pr-2">
+   909→                    {activities.map((a) => (
+   910→                      <ActivityRow key={a.id} activity={a} />
+   911→                    ))}
+   912→                  </div>
+   913→                </ScrollArea>
+   914→              )}
+   915→            </div>
+   916→
+   917→            <Separator />
+   918→
+   919→            {/* Action buttons */}
+   920→            <div className="flex flex-wrap gap-2">
+   921→              <Button
+   922→                size="sm"
+   923→                className="gradient-brand text-white gap-1.5"
+   924→                onClick={() => onEdit(deal)}
+   925→              >
+   926→                <Pencil className="h-3.5 w-3.5" /> Edit
+   927→              </Button>
+   928→              <Button size="sm" variant="outline" className="gap-1.5" onClick={onGoQuotations}>
+   929→                <FileText className="h-3.5 w-3.5" /> Create Quotation
+   930→              </Button>
+   931→              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLogOpen(true)}>
+   932→                <ActivityIcon className="h-3.5 w-3.5" /> Log Activity
+   933→              </Button>
+   934→              <Button
+   935→                size="sm"
+   936→                variant="outline"
+   937→                className="gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30 ml-auto"
+   938→                onClick={() => { onDelete(deal.id); onOpenChange(false) }}
+   939→              >
+   940→                <Trash2 className="h-3.5 w-3.5" /> Delete
+   941→              </Button>
+   942→            </div>
+   943→          </div>
+   944→        </DialogContent>
+   945→      </Dialog>
+   946→
+   947→      {/* Inline Log Activity dialog */}
+   948→      <LogActivityDialog
+   949→        open={logOpen}
+   950→        onOpenChange={setLogOpen}
+   951→        opportunityId={deal.id}
+   952→        onLogged={() => {
+   953→          // Re-fetch activities by triggering the parent effect via state change
+   954→          setActLoading(true)
+   955→          fetch("/api/activities")
+   956→            .then((r) => r.ok ? r.json() : [])
+   957→            .then((data: Activity[]) => {
+   958→              setActivities(data.filter((a) => (a as Activity & { opportunityId?: string }).opportunityId === deal.id))
+   959→            })
+   960→            .catch(() => {})
+   961→            .finally(() => setActLoading(false))
+   962→        }}
+   963→      />
+   964→    </>
+   965→  )
+   966→}
+   967→
+   968→function DetailField({ icon: Icon, label, value }: { icon: typeof Mail; label: string; value: string }) {
+   969→  return (
+   970→    <div className="rounded-lg border border-border/40 bg-muted/20 p-2.5">
+   971→      <p className="text-[10px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
+   972→        <Icon className="h-3 w-3" /> {label}
+   973→      </p>
+   974→      <p className="text-sm font-medium mt-0.5 truncate">{value}</p>
+   975→    </div>
+   976→  )
+   977→}
+   978→
+   979→function ActivityRow({ activity }: { activity: Activity }) {
+   980→  const typeColor: Record<string, string> = {
+   981→    Call: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+   982→    Email: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+   983→    Meeting: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+   984→    Note: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+   985→    Task: "bg-primary/15 text-primary",
+   986→    Visit: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+   987→    WhatsApp: "bg-teal-500/15 text-teal-700 dark:text-teal-300",
+   988→  }
+   989→  return (
+   990→    <div className="flex gap-3 rounded-lg border border-border/50 p-2.5">
+   991→      <div className={cn("flex h-7 w-7 items-center justify-center rounded-full shrink-0", typeColor[activity.type] || "bg-muted text-muted-foreground")}>
+   992→        <ActivityIcon className="h-3.5 w-3.5" />
+   993→      </div>
+   994→      <div className="min-w-0 flex-1">
+   995→        <div className="flex items-center justify-between gap-2">
+   996→          <p className="text-sm font-medium truncate">{activity.title}</p>
+   997→          <span className="text-[10px] text-muted-foreground shrink-0">{formatRelative(activity.occurredAt)}</span>
+   998→        </div>
+   999→        {activity.description && (
+  1000→          <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{activity.description}</p>
+  1001→        )}
+  1002→        <div className="flex items-center gap-2 mt-1 text-[10px] text-muted-foreground">
+  1003→          <Badge variant="outline" className="text-[9px] py-0 px-1.5">{activity.type}</Badge>
+  1004→          {activity.performedBy && <span className="flex items-center gap-0.5"><User className="h-2.5 w-2.5" />{activity.performedBy}</span>}
+  1005→          {activity.duration && <span>{activity.duration}m</span>}
+  1006→          {activity.outcome && <span className="truncate">→ {activity.outcome}</span>}
+  1007→        </div>
+  1008→      </div>
+  1009→    </div>
+  1010→  )
+  1011→}
+  1012→
+  1013→// ============================================================
+  1014→// Log Activity Dialog (inline)
+  1015→// ============================================================
+  1016→function LogActivityDialog({
+  1017→  open, onOpenChange, opportunityId, onLogged,
+  1018→}: {
+  1019→  open: boolean
+  1020→  onOpenChange: (o: boolean) => void
+  1021→  opportunityId: string
+  1022→  onLogged: () => void
+  1023→}) {
+  1024→  const [saving, setSaving] = React.useState(false)
+  1025→  const [form, setForm] = React.useState({
+  1026→    type: "Call",
+  1027→    title: "",
+  1028→    description: "",
+  1029→    outcome: "",
+  1030→    performedBy: "Sarah Chen",
+  1031→  })
+  1032→
+  1033→  React.useEffect(() => {
+  1034→    if (open) {
+  1035→      setForm({ type: "Call", title: "", description: "", outcome: "", performedBy: "Sarah Chen" })
+  1036→    }
+  1037→  }, [open])
+  1038→
+  1039→  const submit = async () => {
+  1040→    if (!form.title.trim()) {
+  1041→      toast.error("Activity title is required")
+  1042→      return
+  1043→    }
+  1044→    setSaving(true)
+  1045→    try {
+  1046→      const res = await fetch("/api/activities", {
+  1047→        method: "POST",
+  1048→        headers: { "Content-Type": "application/json" },
+  1049→        body: JSON.stringify({
+  1050→          type: form.type,
+  1051→          title: form.title.trim(),
+  1052→          description: form.description || null,
+  1053→          outcome: form.outcome || null,
+  1054→          performedBy: form.performedBy,
+  1055→          opportunityId,
+  1056→          occurredAt: new Date().toISOString(),
+  1057→        }),
+  1058→      })
+  1059→      if (!res.ok) throw new Error()
+  1060→      toast.success("Activity logged")
+  1061→      onOpenChange(false)
+  1062→      onLogged()
+  1063→    } catch {
+  1064→      toast.error("Failed to log activity")
+  1065→    } finally {
+  1066→      setSaving(false)
+  1067→    }
+  1068→  }
+  1069→
+  1070→  return (
+  1071→    <Dialog open={open} onOpenChange={onOpenChange}>
+  1072→      <DialogContent className="sm:max-w-md">
+  1073→        <DialogHeader>
+  1074→          <DialogTitle>Log Activity</DialogTitle>
+  1075→          <DialogDescription>Record a call, email, meeting, or note for this deal</DialogDescription>
+  1076→        </DialogHeader>
+  1077→        <div className="grid gap-3 py-2">
+  1078→          <div className="grid grid-cols-2 gap-3">
+  1079→            <div className="space-y-1.5">
+  1080→              <Label className="text-xs">Type</Label>
+  1081→              <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
+  1082→                <SelectTrigger><SelectValue /></SelectTrigger>
+  1083→                <SelectContent>
+  1084→                  {ACTIVITY_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+  1085→                </SelectContent>
+  1086→              </Select>
+  1087→            </div>
+  1088→            <div className="space-y-1.5">
+  1089→              <Label className="text-xs">Performed By</Label>
+  1090→              <Select value={form.performedBy} onValueChange={(v) => setForm({ ...form, performedBy: v })}>
+  1091→                <SelectTrigger><SelectValue /></SelectTrigger>
+  1092→                <SelectContent>
+  1093→                  {OWNERS.map((o) => <SelectItem key={o.id} value={o.name}>{o.name}</SelectItem>)}
+  1094→                </SelectContent>
+  1095→              </Select>
+  1096→            </div>
+  1097→          </div>
+  1098→          <div className="space-y-1.5">
+  1099→            <Label className="text-xs">Title *</Label>
+  1100→            <Input
+  1101→              value={form.title}
+  1102→              onChange={(e) => setForm({ ...form, title: e.target.value })}
+  1103→              placeholder="Discovery call with decision maker"
+  1104→            />
+  1105→          </div>
+  1106→          <div className="space-y-1.5">
+  1107→            <Label className="text-xs">Description</Label>
+  1108→            <Textarea
+  1109→              value={form.description}
+  1110→              onChange={(e) => setForm({ ...form, description: e.target.value })}
+  1111→              placeholder="Notes about this activity…"
+  1112→              rows={3}
+  1113→            />
+  1114→          </div>
+  1115→          <div className="space-y-1.5">
+  1116→            <Label className="text-xs">Outcome</Label>
+  1117→            <Input
+  1118→              value={form.outcome}
+  1119→              onChange={(e) => setForm({ ...form, outcome: e.target.value })}
+  1120→              placeholder="Interested, follow-up next week"
+  1121→            />
+  1122→          </div>
+  1123→        </div>
+  1124→        <DialogFooter>
+  1125→          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+  1126→          <Button onClick={submit} disabled={saving} className="gradient-brand text-white">
+  1127→            {saving ? "Saving…" : "Log Activity"}
+  1128→          </Button>
+  1129→        </DialogFooter>
+  1130→      </DialogContent>
+  1131→    </Dialog>
+  1132→  )
+  1133→}
+  1134→
+  1135→// Local import to avoid naming clash with ActivityIcon alias
+  1136→

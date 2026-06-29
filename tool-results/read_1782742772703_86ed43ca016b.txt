@@ -1,0 +1,1411 @@
+     1→"use client"
+     2→
+     3→import * as React from "react"
+     4→import {
+     5→  Users, Plus, LayoutGrid, List, Star, Phone, Mail, MoreHorizontal,
+     6→  Building2, MapPin, Trash2, Eye, Pencil, Download, Upload,
+     7→  CheckCircle2, Clock, ArrowRightCircle, Sparkles, X,
+     8→} from "lucide-react"
+     9→import { motion, AnimatePresence } from "framer-motion"
+    10→import { toast } from "sonner"
+    11→import { Card } from "@/components/ui/card"
+    12→import { Button } from "@/components/ui/button"
+    13→import { Badge } from "@/components/ui/badge"
+    14→import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+    15→import { Input } from "@/components/ui/input"
+    16→import { Label } from "@/components/ui/label"
+    17→import { Progress } from "@/components/ui/progress"
+    18→import { Checkbox } from "@/components/ui/checkbox"
+    19→import {
+    20→  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+    21→  DropdownMenuTrigger, DropdownMenuSeparator,
+    22→} from "@/components/ui/dropdown-menu"
+    23→import {
+    24→  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+    25→} from "@/components/ui/dialog"
+    26→import {
+    27→  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+    28→  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+    29→} from "@/components/ui/alert-dialog"
+    30→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+    31→import { Textarea } from "@/components/ui/textarea"
+    32→import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+    33→import { ScrollArea } from "@/components/ui/scroll-area"
+    34→import { ModuleContainer } from "@/components/crm/module-container"
+    35→import { PageHeader } from "@/components/ui/page-header"
+    36→import { DataTable, type Column } from "@/components/crm/data-table"
+    37→import { KanbanBoard, type KanbanColumn } from "@/components/crm/kanban-board"
+    38→import { StatusBadge } from "@/components/ui/status-badge"
+    39→import { Skeleton } from "@/components/ui/skeleton"
+    40→import { useUIStore } from "@/lib/store"
+    41→import {
+    42→  leadStatusTone, scoreTone, formatCurrency, formatRelative, formatDate, formatDateTime,
+    43→  initials, colorFromString,
+    44→} from "@/lib/format"
+    45→import { cn } from "@/lib/utils"
+    46→
+    47→// ---------- Types ----------
+    48→interface Lead {
+    49→  id: string
+    50→  firstName: string
+    51→  lastName: string
+    52→  email: string
+    53→  phone: string | null
+    54→  company: string | null
+    55→  title: string | null
+    56→  source: string
+    57→  status: string
+    58→  score: number
+    59→  estimatedValue: number
+    60→  industry: string | null
+    61→  country: string | null
+    62→  city: string | null
+    63→  notes: string | null
+    64→  ownerId: string | null
+    65→  tags: string | null
+    66→  lastContacted: string | null
+    67→  createdAt: string
+    68→}
+    69→
+    70→interface Activity {
+    71→  id: string
+    72→  type: string
+    73→  title: string
+    74→  description: string | null
+    75→  occurredAt: string
+    76→  performedBy: string | null
+    77→  direction: string | null
+    78→  duration: number | null
+    79→  outcome: string | null
+    80→  leadId: string | null
+    81→  customerId: string | null
+    82→  opportunityId: string | null
+    83→}
+    84→
+    85→interface LeadFormState {
+    86→  firstName: string
+    87→  lastName: string
+    88→  email: string
+    89→  phone: string
+    90→  company: string
+    91→  title: string
+    92→  source: string
+    93→  status: string
+    94→  estimatedValue: number
+    95→  industry: string
+    96→  notes: string
+    97→}
+    98→
+    99→// ---------- Constants ----------
+   100→const STAGES = ["New", "Contacted", "Qualified", "Proposal", "Negotiation"]
+   101→const ALL_STATUSES = [...STAGES, "Won", "Lost"]
+   102→const SOURCES = ["Website", "Referral", "Cold Call", "LinkedIn", "Event", "Email Campaign", "Google Ads", "Trade Show", "Partner"]
+   103→
+   104→const EMPTY_FORM: LeadFormState = {
+   105→  firstName: "", lastName: "", email: "", phone: "", company: "",
+   106→  title: "", source: "Website", status: "New", estimatedValue: 0,
+   107→  industry: "", notes: "",
+   108→}
+   109→
+   110→// ---------- CSV helpers ----------
+   111→function csvEscape(val: unknown): string {
+   112→  if (val == null || val === "") return ""
+   113→  const s = String(val)
+   114→  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`
+   115→  return s
+   116→}
+   117→
+   118→function leadsToCSV(list: Lead[]): string {
+   119→  const headers = [
+   120→    "First Name", "Last Name", "Email", "Phone", "Company", "Title",
+   121→    "Source", "Status", "Score", "Estimated Value", "Industry", "Country",
+   122→    "City", "Notes", "Tags", "Last Contacted", "Created At",
+   123→  ]
+   124→  const rows = list.map((l) => [
+   125→    l.firstName, l.lastName, l.email, l.phone, l.company, l.title,
+   126→    l.source, l.status, l.score, l.estimatedValue, l.industry, l.country,
+   127→    l.city, l.notes, l.tags, l.lastContacted, l.createdAt,
+   128→  ].map(csvEscape).join(","))
+   129→  return [headers.join(","), ...rows].join("\n")
+   130→}
+   131→
+   132→function parseCSV(text: string): string[][] {
+   133→  const rows: string[][] = []
+   134→  let cur: string[] = []
+   135→  let field = ""
+   136→  let inQuotes = false
+   137→  for (let i = 0; i < text.length; i++) {
+   138→    const ch = text[i]
+   139→    if (inQuotes) {
+   140→      if (ch === '"') {
+   141→        if (text[i + 1] === '"') { field += '"'; i++ }
+   142→        else inQuotes = false
+   143→      } else field += ch
+   144→    } else if (ch === '"') {
+   145→      inQuotes = true
+   146→    } else if (ch === ",") {
+   147→      cur.push(field); field = ""
+   148→    } else if (ch === "\n" || ch === "\r") {
+   149→      if (field || cur.length) { cur.push(field); rows.push(cur); cur = []; field = "" }
+   150→      if (ch === "\r" && text[i + 1] === "\n") i++
+   151→    } else {
+   152→      field += ch
+   153→    }
+   154→  }
+   155→  if (field || cur.length) { cur.push(field); rows.push(cur) }
+   156→  return rows.filter(r => r.some(c => c.trim() !== ""))
+   157→}
+   158→
+   159→function downloadFile(filename: string, content: string, mime = "text/csv;charset=utf-8") {
+   160→  const blob = new Blob([content], { type: mime })
+   161→  const url = URL.createObjectURL(blob)
+   162→  const a = document.createElement("a")
+   163→  a.href = url
+   164→  a.download = filename
+   165→  document.body.appendChild(a)
+   166→  a.click()
+   167→  document.body.removeChild(a)
+   168→  URL.revokeObjectURL(url)
+   169→}
+   170→
+   171→// ============================================================
+   172→// Main module
+   173→// ============================================================
+   174→export function LeadsModule() {
+   175→  const [leads, setLeads] = React.useState<Lead[]>([])
+   176→  const [loading, setLoading] = React.useState(true)
+   177→  const [view, setView] = React.useState<"kanban" | "table">("kanban")
+   178→  const [createOpen, setCreateOpen] = React.useState(false)
+   179→  const [editing, setEditing] = React.useState<Lead | null>(null)
+   180→  const [viewing, setViewing] = React.useState<Lead | null>(null)
+   181→  const [importOpen, setImportOpen] = React.useState(false)
+   182→  const [convertLead, setConvertLead] = React.useState<Lead | null>(null)
+   183→  const [selected, setSelected] = React.useState<Set<string>>(new Set())
+   184→  const [bulkDeleteOpen, setBulkDeleteOpen] = React.useState(false)
+   185→
+   186→  const setRoute = useUIStore((s) => s.setRoute)
+   187→
+   188→  const load = React.useCallback(async () => {
+   189→    setLoading(true)
+   190→    try {
+   191→      const res = await fetch("/api/leads")
+   192→      if (res.ok) setLeads(await res.json())
+   193→    } finally {
+   194→      setLoading(false)
+   195→    }
+   196→  }, [])
+   197→
+   198→  React.useEffect(() => { load() }, [load])
+   199→
+   200→  // --- mutations ---
+   201→  const moveLead = async (id: string, _from: string, to: string) => {
+   202→    const prev = leads
+   203→    setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, status: to } : l)))
+   204→    try {
+   205→      await fetch(`/api/leads/${id}`, {
+   206→        method: "PATCH", headers: { "Content-Type": "application/json" },
+   207→        body: JSON.stringify({ status: to }),
+   208→      })
+   209→      toast.success(`Lead moved to ${to}`)
+   210→    } catch {
+   211→      setLeads(prev)
+   212→      toast.error("Failed to update lead")
+   213→    }
+   214→  }
+   215→
+   216→  const deleteLead = async (id: string) => {
+   217→    const prev = leads
+   218→    setLeads((ls) => ls.filter((l) => l.id !== id))
+   219→    setSelected((s) => { const n = new Set(s); n.delete(id); return n })
+   220→    try {
+   221→      await fetch(`/api/leads/${id}`, { method: "DELETE" })
+   222→      toast.success("Lead deleted")
+   223→    } catch {
+   224→      setLeads(prev)
+   225→      toast.error("Failed to delete")
+   226→    }
+   227→  }
+   228→
+   229→  const bulkDelete = async () => {
+   230→    const ids = Array.from(selected)
+   231→    if (ids.length === 0) return
+   232→    const prev = leads
+   233→    setLeads((ls) => ls.filter((l) => !selected.has(l.id)))
+   234→    setBulkDeleteOpen(false)
+   235→    setSelected(new Set())
+   236→    try {
+   237→      await Promise.all(ids.map((id) => fetch(`/api/leads/${id}`, { method: "DELETE" })))
+   238→      toast.success(`${ids.length} lead${ids.length > 1 ? "s" : ""} deleted`)
+   239→    } catch {
+   240→      setLeads(prev)
+   241→      toast.error("Some leads could not be deleted")
+   242→    }
+   243→  }
+   244→
+   245→  const bulkChangeStatus = async (status: string) => {
+   246→    const ids = Array.from(selected)
+   247→    if (ids.length === 0) return
+   248→    const prev = leads
+   249→    setLeads((ls) => ls.map((l) => (selected.has(l.id) ? { ...l, status } : l)))
+   250→    try {
+   251→      await Promise.all(ids.map((id) =>
+   252→        fetch(`/api/leads/${id}`, {
+   253→          method: "PATCH", headers: { "Content-Type": "application/json" },
+   254→          body: JSON.stringify({ status }),
+   255→        })
+   256→      ))
+   257→      toast.success(`${ids.length} lead${ids.length > 1 ? "s" : ""} moved to ${status}`)
+   258→    } catch {
+   259→      setLeads(prev)
+   260→      toast.error("Failed to update some leads")
+   261→    }
+   262→  }
+   263→
+   264→  // --- convert lead to customer + contact + opportunity ---
+   265→  const confirmConvert = async () => {
+   266→    if (!convertLead) return
+   267→    const lead = convertLead
+   268→    try {
+   269→      // 1. Create Customer (use company if present, else full name)
+   270→      const customerRes = await fetch("/api/customers", {
+   271→        method: "POST", headers: { "Content-Type": "application/json" },
+   272→        body: JSON.stringify({
+   273→          name: lead.company || `${lead.firstName} ${lead.lastName}`,
+   274→          type: lead.company ? "Company" : "Individual",
+   275→          email: lead.email,
+   276→          phone: lead.phone || null,
+   277→          industry: lead.industry || null,
+   278→          country: lead.country || null,
+   279→          city: lead.city || null,
+   280→          segment: "Startup",
+   281→          status: "Active",
+   282→          ownerId: lead.ownerId || "u1",
+   283→          lifetimeValue: lead.estimatedValue,
+   284→        }),
+   285→      })
+   286→      if (!customerRes.ok) throw new Error("customer")
+   287→      const customer = await customerRes.json()
+   288→
+   289→      // 2. Create Contact linked to customer
+   290→      await fetch("/api/contacts", {
+   291→        method: "POST", headers: { "Content-Type": "application/json" },
+   292→        body: JSON.stringify({
+   293→          firstName: lead.firstName,
+   294→          lastName: lead.lastName,
+   295→          email: lead.email,
+   296→          phone: lead.phone || null,
+   297→          title: lead.title || null,
+   298→          customerId: customer.id,
+   299→          isPrimary: true,
+   300→        }),
+   301→      })
+   302→
+   303→      // 3. Create Opportunity (deal) linked to customer
+   304→      await fetch("/api/opportunities", {
+   305→        method: "POST", headers: { "Content-Type": "application/json" },
+   306→        body: JSON.stringify({
+   307→          title: `${lead.company || lead.firstName + " " + lead.lastName} — Deal`,
+   308→          customerId: customer.id,
+   309→          value: lead.estimatedValue,
+   310→          stage: "Qualification",
+   311→          probability: 30,
+   312→          source: lead.source,
+   313→          type: "New Business",
+   314→          ownerId: lead.ownerId || "u1",
+   315→        }),
+   316→      })
+   317→
+   318→      // 4. Mark lead as Won/Converted
+   319→      await fetch(`/api/leads/${lead.id}`, {
+   320→        method: "PATCH", headers: { "Content-Type": "application/json" },
+   321→        body: JSON.stringify({ status: "Won" }),
+   322→      })
+   323→
+   324→      toast.success("Lead converted successfully — Customer, Contact, and Deal created")
+   325→      setConvertLead(null)
+   326→      setViewing(null)
+   327→      setLeads((ls) => ls.map((l) => (l.id === lead.id ? { ...l, status: "Won" } : l)))
+   328→      // Brief delay so the toast is readable before navigation
+   329→      setTimeout(() => setRoute("customers"), 700)
+   330→    } catch (err) {
+   331→      console.error(err)
+   332→      toast.error("Conversion failed — please try again")
+   333→    }
+   334→  }
+   335→
+   336→  // --- export ---
+   337→  const exportLeads = (list: Lead[]) => {
+   338→    if (list.length === 0) { toast.error("No leads to export"); return }
+   339→    const csv = leadsToCSV(list)
+   340→    downloadFile(`leads-${new Date().toISOString().slice(0, 10)}.csv`, csv)
+   341→    toast.success(`Exported ${list.length} leads to CSV`)
+   342→  }
+   343→
+   344→  // --- kanban columns ---
+   345→  const columns: KanbanColumn<Lead>[] = STAGES.map((stage) => ({
+   346→    id: stage,
+   347→    title: stage,
+   348→    color: stage === "Negotiation" ? "bg-primary"
+   349→      : stage === "Proposal" ? "bg-sky-500"
+   350→      : stage === "Qualified" ? "bg-amber-500"
+   351→      : stage === "Contacted" ? "bg-violet-500"
+   352→      : "bg-muted-foreground",
+   353→    items: leads.filter((l) => l.status === stage),
+   354→  }))
+   355→
+   356→  // --- table columns (with selection checkbox) ---
+   357→  const checkboxColumn: Column<Lead> = {
+   358→    key: "__select",
+   359→    header: "",
+   360→    width: "36px",
+   361→    className: "pr-0",
+   362→    cell: (r) => (
+   363→      <Checkbox
+   364→        checked={selected.has(r.id)}
+   365→        onCheckedChange={(v) => {
+   366→          setSelected((s) => {
+   367→            const n = new Set(s)
+   368→            if (v) n.add(r.id); else n.delete(r.id)
+   369→            return n
+   370→          })
+   371→        }}
+   372→        onClick={(e) => e.stopPropagation()}
+   373→        aria-label={`Select ${r.firstName} ${r.lastName}`}
+   374→      />
+   375→    ),
+   376→  }
+   377→
+   378→  const tableColumns: Column<Lead>[] = [
+   379→    checkboxColumn,
+   380→    {
+   381→      key: "name", header: "Lead", sortable: true, sortValue: (r) => `${r.firstName} ${r.lastName}`,
+   382→      cell: (r) => (
+   383→        <div className="flex items-center gap-2.5 min-w-0">
+   384→          <Avatar className="h-8 w-8 shrink-0">
+   385→            <AvatarFallback className={cn("text-[10px] font-semibold", colorFromString(`${r.firstName} ${r.lastName}`))}>
+   386→              {initials(`${r.firstName} ${r.lastName}`)}
+   387→            </AvatarFallback>
+   388→          </Avatar>
+   389→          <div className="min-w-0">
+   390→            <p className="text-sm font-medium truncate">{r.firstName} {r.lastName}</p>
+   391→            <p className="text-xs text-muted-foreground truncate">{r.email}</p>
+   392→          </div>
+   393→        </div>
+   394→      ),
+   395→    },
+   396→    { key: "company", header: "Company", sortable: true, sortValue: (r) => r.company || "", cell: (r) => <span className="text-sm">{r.company || "—"}</span> },
+   397→    { key: "source", header: "Source", cell: (r) => <Badge variant="outline" className="text-[10px]">{r.source}</Badge> },
+   398→    {
+   399→      key: "score", header: "Score", sortable: true, sortValue: (r) => r.score,
+   400→      cell: (r) => (
+   401→        <div className="flex items-center gap-2 w-24">
+   402→          <Progress value={r.score} className="h-1.5" />
+   403→          <span className="text-xs font-medium tabular-nums w-7">{r.score}</span>
+   404→        </div>
+   405→      ),
+   406→    },
+   407→    { key: "value", header: "Est. Value", sortable: true, sortValue: (r) => r.estimatedValue, cell: (r) => <span className="text-sm font-medium tabular-nums">{formatCurrency(r.estimatedValue, "INR", true)}</span> },
+   408→    { key: "status", header: "Status", cell: (r) => <StatusBadge tone={leadStatusTone(r.status)} dot>{r.status}</StatusBadge> },
+   409→    { key: "contacted", header: "Last Contact", sortable: true, sortValue: (r) => r.lastContacted || "", cell: (r) => <span className="text-xs text-muted-foreground">{r.lastContacted ? formatRelative(r.lastContacted) : "Never"}</span> },
+   410→  ]
+   411→
+   412→  const allSelected = leads.length > 0 && selected.size === leads.length
+   413→
+   414→  return (
+   415→    <ModuleContainer>
+   416→      <PageHeader
+   417→        title="Lead Management"
+   418→        description="Capture, score, and nurture leads through your funnel"
+   419→        icon={Users}
+   420→        actions={
+   421→          <>
+   422→            <Tabs value={view} onValueChange={(v) => setView(v as "kanban" | "table")}>
+   423→              <TabsList className="h-9">
+   424→                <TabsTrigger value="kanban" className="text-xs gap-1.5"><LayoutGrid className="h-3.5 w-3.5" /> Board</TabsTrigger>
+   425→                <TabsTrigger value="table" className="text-xs gap-1.5"><List className="h-3.5 w-3.5" /> Table</TabsTrigger>
+   426→              </TabsList>
+   427→            </Tabs>
+   428→            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen(true)}>
+   429→              <Upload className="h-4 w-4" /> Import
+   430→            </Button>
+   431→            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => exportLeads(leads)} disabled={leads.length === 0}>
+   432→              <Download className="h-4 w-4" /> Export
+   433→            </Button>
+   434→            <Button size="sm" className="gradient-brand text-white shadow-brand gap-1.5" onClick={() => setCreateOpen(true)}>
+   435→              <Plus className="h-4 w-4" /> New Lead
+   436→            </Button>
+   437→          </>
+   438→        }
+   439→      />
+   440→
+   441→      {/* Summary cards */}
+   442→      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+   443→        {STAGES.map((s) => {
+   444→          const count = leads.filter((l) => l.status === s).length
+   445→          const value = leads.filter((l) => l.status === s).reduce((sum, l) => sum + l.estimatedValue, 0)
+   446→          return (
+   447→            <Card key={s} className="p-3">
+   448→              <div className="flex items-center justify-between">
+   449→                <span className="text-xs font-medium text-muted-foreground">{s}</span>
+   450→                <StatusBadge tone={leadStatusTone(s)} size="sm">{count}</StatusBadge>
+   451→              </div>
+   452→              <p className="mt-1 text-lg font-bold tabular-nums">{formatCurrency(value, "INR", true)}</p>
+   453→            </Card>
+   454→          )
+   455→        })}
+   456→      </div>
+   457→
+   458→      {/* Bulk action bar (table view only) */}
+   459→      <AnimatePresence>
+   460→        {view === "table" && selected.size > 0 && (
+   461→          <motion.div
+   462→            initial={{ opacity: 0, y: -8 }}
+   463→            animate={{ opacity: 1, y: 0 }}
+   464→            exit={{ opacity: 0, y: -8 }}
+   465→            transition={{ duration: 0.18 }}
+   466→            className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2"
+   467→          >
+   468→            <span className="text-sm font-medium">
+   469→              {selected.size} selected
+   470→            </span>
+   471→            <div className="h-4 w-px bg-border mx-1" />
+   472→            <Button
+   473→              variant="ghost" size="sm" className="h-8 text-xs"
+   474→              onClick={() => allSelected ? setSelected(new Set()) : setSelected(new Set(leads.map((l) => l.id)))}
+   475→            >
+   476→              {allSelected ? "Clear selection" : "Select all"}
+   477→            </Button>
+   478→            <DropdownMenu>
+   479→              <DropdownMenuTrigger asChild>
+   480→                <Button variant="ghost" size="sm" className="h-8 text-xs gap-1.5">
+   481→                  <ArrowRightCircle className="h-3.5 w-3.5" /> Change status
+   482→                </Button>
+   483→              </DropdownMenuTrigger>
+   484→              <DropdownMenuContent align="start">
+   485→                {ALL_STATUSES.map((s) => (
+   486→                  <DropdownMenuItem key={s} onClick={() => bulkChangeStatus(s)}>
+   487→                    <StatusBadge tone={leadStatusTone(s)} size="sm" dot>{s}</StatusBadge>
+   488→                  </DropdownMenuItem>
+   489→                ))}
+   490→              </DropdownMenuContent>
+   491→            </DropdownMenu>
+   492→            <Button
+   493→              variant="ghost" size="sm" className="h-8 text-xs gap-1.5"
+   494→              onClick={() => exportLeads(leads.filter((l) => selected.has(l.id)))}
+   495→            >
+   496→              <Download className="h-3.5 w-3.5" /> Export selected
+   497→            </Button>
+   498→            <div className="flex-1" />
+   499→            <Button
+   500→              variant="ghost" size="sm" className="h-8 text-xs gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+   501→              onClick={() => setBulkDeleteOpen(true)}
+   502→            >
+   503→              <Trash2 className="h-3.5 w-3.5" /> Delete selected
+   504→            </Button>
+   505→            <Button
+   506→              variant="ghost" size="icon" className="h-8 w-8"
+   507→              onClick={() => setSelected(new Set())}
+   508→              aria-label="Clear selection"
+   509→            >
+   510→              <X className="h-4 w-4" />
+   511→            </Button>
+   512→          </motion.div>
+   513→        )}
+   514→      </AnimatePresence>
+   515→
+   516→      {loading ? (
+   517→        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-32 rounded-xl" />)}</div>
+   518→      ) : view === "kanban" ? (
+   519→        <KanbanBoard
+   520→          columns={columns}
+   521→          onMove={moveLead}
+   522→          renderItem={(lead) => (
+   523→            <LeadCard
+   524→              lead={lead}
+   525→              onView={() => setViewing(lead)}
+   526→              onEdit={() => setEditing(lead)}
+   527→              onDelete={() => deleteLead(lead.id)}
+   528→              onConvert={() => setConvertLead(lead)}
+   529→            />
+   530→          )}
+   531→          renderColumnHeader={(col) => (
+   532→            <div className="flex items-center justify-between px-3 py-2.5 border-b border-border/50 bg-muted/30">
+   533→              <div className="flex items-center gap-2">
+   534→                <span className={cn("h-2 w-2 rounded-full", col.color)} />
+   535→                <span className="text-sm font-semibold">{col.title}</span>
+   536→                <Badge variant="secondary" className="text-[10px] h-4 px-1.5">{col.items.length}</Badge>
+   537→              </div>
+   538→              <span className="text-xs text-muted-foreground tabular-nums">{formatCurrency(col.items.reduce((s, l) => s + l.estimatedValue, 0), "INR", true)}</span>
+   539→            </div>
+   540→          )}
+   541→        />
+   542→      ) : (
+   543→        <DataTable
+   544→          columns={tableColumns}
+   545→          data={leads}
+   546→          searchKeys={["firstName", "lastName", "email", "company"]}
+   547→          searchPlaceholder="Search leads…"
+   548→          pageSize={12}
+   549→          loading={loading}
+   550→          rowActions={(lead) => (
+   551→            <DropdownMenu>
+   552→              <DropdownMenuTrigger asChild>
+   553→                <Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button>
+   554→              </DropdownMenuTrigger>
+   555→              <DropdownMenuContent align="end" className="w-44">
+   556→                <DropdownMenuItem onClick={() => setViewing(lead)}>
+   557→                  <Eye className="h-3.5 w-3.5 mr-2" /> View details
+   558→                </DropdownMenuItem>
+   559→                <DropdownMenuItem onClick={() => setEditing(lead)}>
+   560→                  <Pencil className="h-3.5 w-3.5 mr-2" /> Edit
+   561→                </DropdownMenuItem>
+   562→                <DropdownMenuItem onClick={() => setConvertLead(lead)}>
+   563→                  <Sparkles className="h-3.5 w-3.5 mr-2" /> Convert to Customer
+   564→                </DropdownMenuItem>
+   565→                <DropdownMenuSeparator />
+   566→                <DropdownMenuItem onClick={() => toast.info(`Call logged for ${lead.firstName}`)}>
+   567→                  <Phone className="h-3.5 w-3.5 mr-2" /> Log call
+   568→                </DropdownMenuItem>
+   569→                <DropdownMenuItem onClick={() => toast.info(`Email drafted to ${lead.email}`)}>
+   570→                  <Mail className="h-3.5 w-3.5 mr-2" /> Send email
+   571→                </DropdownMenuItem>
+   572→                <DropdownMenuSeparator />
+   573→                <DropdownMenuItem className="text-rose-600" onClick={() => deleteLead(lead.id)}>
+   574→                  <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
+   575→                </DropdownMenuItem>
+   576→              </DropdownMenuContent>
+   577→            </DropdownMenu>
+   578→          )}
+   579→        />
+   580→      )}
+   581→
+   582→      {/* Dialogs */}
+   583→      <CreateLeadDialog
+   584→        open={createOpen}
+   585→        onOpenChange={setCreateOpen}
+   586→        onCreated={load}
+   587→        existingEmails={new Set(leads.map((l) => l.email.toLowerCase()))}
+   588→        onViewExisting={(lead) => { setCreateOpen(false); setViewing(lead) }}
+   589→        knownLeads={leads}
+   590→      />
+   591→
+   592→      <EditLeadDialog
+   593→        lead={editing}
+   594→        onOpenChange={(v) => !v && setEditing(null)}
+   595→        onSaved={load}
+   596→      />
+   597→
+   598→      <ViewLeadDialog
+   599→        lead={viewing}
+   600→        onOpenChange={(v) => !v && setViewing(null)}
+   601→        onEdit={(lead) => { setViewing(null); setEditing(lead) }}
+   602→        onConvert={(lead) => { setViewing(null); setConvertLead(lead) }}
+   603→        onDelete={(lead) => { setViewing(null); deleteLead(lead.id) }}
+   604→        onLogCall={(lead) => toast.info(`Call logged for ${lead.firstName}`)}
+   605→        onSendEmail={(lead) => toast.info(`Email drafted to ${lead.email}`)}
+   606→      />
+   607→
+   608→      <ConvertConfirmDialog
+   609→        lead={convertLead}
+   610→        onOpenChange={(v) => !v && setConvertLead(null)}
+   611→        onConfirm={confirmConvert}
+   612→      />
+   613→
+   614→      <ImportLeadDialog
+   615→        open={importOpen}
+   616→        onOpenChange={setImportOpen}
+   617→        onImported={load}
+   618→      />
+   619→
+   620→      {/* Bulk delete confirmation */}
+   621→      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+   622→        <AlertDialogContent>
+   623→          <AlertDialogHeader>
+   624→            <AlertDialogTitle>Delete {selected.size} lead{selected.size > 1 ? "s" : ""}?</AlertDialogTitle>
+   625→            <AlertDialogDescription>
+   626→              This will permanently delete the selected lead{selected.size > 1 ? "s" : ""} and remove {selected.size > 1 ? "them" : "it"} from your pipeline. This action cannot be undone.
+   627→            </AlertDialogDescription>
+   628→          </AlertDialogHeader>
+   629→          <AlertDialogFooter>
+   630→            <AlertDialogCancel>Cancel</AlertDialogCancel>
+   631→            <AlertDialogAction
+   632→              className="bg-rose-600 hover:bg-rose-700 text-white"
+   633→              onClick={bulkDelete}
+   634→            >
+   635→              <Trash2 className="h-4 w-4 mr-2" /> Delete {selected.size} lead{selected.size > 1 ? "s" : ""}
+   636→            </AlertDialogAction>
+   637→          </AlertDialogFooter>
+   638→        </AlertDialogContent>
+   639→      </AlertDialog>
+   640→    </ModuleContainer>
+   641→  )
+   642→}
+   643→
+   644→// ============================================================
+   645→// Lead Card (Kanban)
+   646→// ============================================================
+   647→function LeadCard({
+   648→  lead, onView, onEdit, onDelete, onConvert,
+   649→}: {
+   650→  lead: Lead
+   651→  onView: () => void
+   652→  onEdit: () => void
+   653→  onDelete: () => void
+   654→  onConvert: () => void
+   655→}) {
+   656→  return (
+   657→    <motion.div layout className="group cursor-grab active:cursor-grabbing rounded-lg border border-border/60 bg-card p-3 shadow-sm transition-all hover:shadow-md hover:border-primary/30">
+   658→      <div className="flex items-start justify-between gap-2">
+   659→        <button
+   660→          onClick={onView}
+   661→          className="flex items-center gap-2 min-w-0 text-left flex-1"
+   662→          aria-label={`View ${lead.firstName} ${lead.lastName}`}
+   663→        >
+   664→          <Avatar className="h-7 w-7 shrink-0">
+   665→            <AvatarFallback className={cn("text-[9px] font-semibold", colorFromString(`${lead.firstName} ${lead.lastName}`))}>
+   666→              {initials(`${lead.firstName} ${lead.lastName}`)}
+   667→            </AvatarFallback>
+   668→          </Avatar>
+   669→          <div className="min-w-0">
+   670→            <p className="text-xs font-semibold truncate hover:text-primary transition-colors">{lead.firstName} {lead.lastName}</p>
+   671→            <p className="text-[10px] text-muted-foreground truncate">{lead.company || lead.title || "—"}</p>
+   672→          </div>
+   673→        </button>
+   674→        <DropdownMenu>
+   675→          <DropdownMenuTrigger asChild>
+   676→            <button className="opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-muted" aria-label="Card actions">
+   677→              <MoreHorizontal className="h-3.5 w-3.5 text-muted-foreground" />
+   678→            </button>
+   679→          </DropdownMenuTrigger>
+   680→          <DropdownMenuContent align="end" className="w-44">
+   681→            <DropdownMenuItem className="text-xs" onClick={onView}>
+   682→              <Eye className="h-3 w-3 mr-2" /> View details
+   683→            </DropdownMenuItem>
+   684→            <DropdownMenuItem className="text-xs" onClick={onEdit}>
+   685→              <Pencil className="h-3 w-3 mr-2" /> Edit
+   686→            </DropdownMenuItem>
+   687→            <DropdownMenuItem className="text-xs" onClick={onConvert}>
+   688→              <Sparkles className="h-3 w-3 mr-2" /> Convert
+   689→            </DropdownMenuItem>
+   690→            <DropdownMenuSeparator />
+   691→            <DropdownMenuItem className="text-xs text-rose-600" onClick={onDelete}>
+   692→              <Trash2 className="h-3 w-3 mr-2" /> Delete
+   693→            </DropdownMenuItem>
+   694→          </DropdownMenuContent>
+   695→        </DropdownMenu>
+   696→      </div>
+   697→      <div className="mt-2 flex items-center gap-2">
+   698→        <div className="flex items-center gap-1 w-full">
+   699→          <Star className={cn("h-3 w-3", lead.score >= 70 ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40")} />
+   700→          <Progress value={lead.score} className="h-1 flex-1" />
+   701→          <span className="text-[10px] font-medium tabular-nums">{lead.score}</span>
+   702→        </div>
+   703→      </div>
+   704→      <div className="mt-2 flex items-center justify-between">
+   705→        <span className="text-xs font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{formatCurrency(lead.estimatedValue, "INR", true)}</span>
+   706→        <Badge variant="outline" className="text-[9px] py-0 px-1.5">{lead.source}</Badge>
+   707→      </div>
+   708→      {(lead.city || lead.country) && (
+   709→        <div className="mt-1.5 flex items-center gap-1 text-[10px] text-muted-foreground">
+   710→          <MapPin className="h-2.5 w-2.5" /> {lead.city}{lead.city && lead.country ? ", " : ""}{lead.country}
+   711→        </div>
+   712→      )}
+   713→    </motion.div>
+   714→  )
+   715→}
+   716→
+   717→// ============================================================
+   718→// Shared form fields
+   719→// ============================================================
+   720→function LeadFormFields({
+   721→  form, setForm,
+   722→}: {
+   723→  form: LeadFormState
+   724→  setForm: React.Dispatch<React.SetStateAction<LeadFormState>>
+   725→}) {
+   726→  return (
+   727→    <div className="grid gap-3 py-2">
+   728→      <div className="grid grid-cols-2 gap-3">
+   729→        <div className="space-y-1.5">
+   730→          <Label className="text-xs">First Name *</Label>
+   731→          <Input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder="James" />
+   732→        </div>
+   733→        <div className="space-y-1.5">
+   734→          <Label className="text-xs">Last Name *</Label>
+   735→          <Input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} placeholder="Anderson" />
+   736→        </div>
+   737→      </div>
+   738→      <div className="space-y-1.5">
+   739→        <Label className="text-xs">Email *</Label>
+   740→        <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="james@company.com" />
+   741→      </div>
+   742→      <div className="grid grid-cols-2 gap-3">
+   743→        <div className="space-y-1.5">
+   744→          <Label className="text-xs">Phone</Label>
+   745→          <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1 555-0100" />
+   746→        </div>
+   747→        <div className="space-y-1.5">
+   748→          <Label className="text-xs">Company</Label>
+   749→          <Input value={form.company} onChange={(e) => setForm({ ...form, company: e.target.value })} placeholder="Acme Inc" />
+   750→        </div>
+   751→      </div>
+   752→      <div className="grid grid-cols-2 gap-3">
+   753→        <div className="space-y-1.5">
+   754→          <Label className="text-xs">Title</Label>
+   755→          <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="VP Sales" />
+   756→        </div>
+   757→        <div className="space-y-1.5">
+   758→          <Label className="text-xs">Industry</Label>
+   759→          <Input value={form.industry} onChange={(e) => setForm({ ...form, industry: e.target.value })} placeholder="Technology" />
+   760→        </div>
+   761→      </div>
+   762→      <div className="grid grid-cols-2 gap-3">
+   763→        <div className="space-y-1.5">
+   764→          <Label className="text-xs">Source</Label>
+   765→          <Select value={form.source} onValueChange={(v) => setForm({ ...form, source: v })}>
+   766→            <SelectTrigger><SelectValue /></SelectTrigger>
+   767→            <SelectContent>{SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+   768→          </Select>
+   769→        </div>
+   770→        <div className="space-y-1.5">
+   771→          <Label className="text-xs">Status</Label>
+   772→          <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+   773→            <SelectTrigger><SelectValue /></SelectTrigger>
+   774→            <SelectContent>
+   775→              {STAGES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+   776→              <SelectItem value="Won">Won</SelectItem>
+   777→              <SelectItem value="Lost">Lost</SelectItem>
+   778→            </SelectContent>
+   779→          </Select>
+   780→        </div>
+   781→      </div>
+   782→      <div className="space-y-1.5">
+   783→        <Label className="text-xs">Estimated Value (₹)</Label>
+   784→        <Input type="number" value={form.estimatedValue} onChange={(e) => setForm({ ...form, estimatedValue: Number(e.target.value) })} placeholder="50000" />
+   785→      </div>
+   786→      <div className="space-y-1.5">
+   787→        <Label className="text-xs">Notes</Label>
+   788→        <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Initial notes about this lead…" rows={2} />
+   789→      </div>
+   790→    </div>
+   791→  )
+   792→}
+   793→
+   794→// ============================================================
+   795→// Create Lead Dialog (with duplicate detection)
+   796→// ============================================================
+   797→function CreateLeadDialog({
+   798→  open, onOpenChange, onCreated, existingEmails, onViewExisting, knownLeads,
+   799→}: {
+   800→  open: boolean
+   801→  onOpenChange: (v: boolean) => void
+   802→  onCreated: () => void
+   803→  existingEmails: Set<string>
+   804→  onViewExisting: (lead: Lead) => void
+   805→  knownLeads: Lead[]
+   806→}) {
+   807→  const [saving, setSaving] = React.useState(false)
+   808→  const [form, setForm] = React.useState<LeadFormState>(EMPTY_FORM)
+   809→
+   810→  // Reset form whenever dialog opens
+   811→  React.useEffect(() => {
+   812→    if (open) setForm(EMPTY_FORM)
+   813→  }, [open])
+   814→
+   815→  const submit = async () => {
+   816→    if (!form.firstName || !form.lastName || !form.email) {
+   817→      toast.error("First name, last name, and email are required")
+   818→      return
+   819→    }
+   820→
+   821→    // Duplicate detection
+   822→    const dup = knownLeads.find((l) => l.email.toLowerCase() === form.email.toLowerCase().trim())
+   823→    if (dup) {
+   824→      toast.warning("Lead with this email already exists", {
+   825→        description: `${dup.firstName} ${dup.lastName} • ${dup.company || dup.email}`,
+   826→        action: {
+   827→          label: "View existing",
+   828→          onClick: () => onViewExisting(dup),
+   829→        },
+   830→        duration: 6000,
+   831→      })
+   832→      return
+   833→    }
+   834→
+   835→    setSaving(true)
+   836→    try {
+   837→      const res = await fetch("/api/leads", {
+   838→        method: "POST", headers: { "Content-Type": "application/json" },
+   839→        body: JSON.stringify({ ...form, score: Math.floor(Math.random() * 40) + 10 }),
+   840→      })
+   841→      if (!res.ok) throw new Error()
+   842→      toast.success("Lead created successfully")
+   843→      setForm(EMPTY_FORM)
+   844→      onOpenChange(false)
+   845→      onCreated()
+   846→    } catch {
+   847→      toast.error("Failed to create lead")
+   848→    } finally {
+   849→      setSaving(false)
+   850→    }
+   851→  }
+   852→
+   853→  return (
+   854→    <Dialog open={open} onOpenChange={onOpenChange}>
+   855→      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+   856→        <DialogHeader>
+   857→          <DialogTitle>Create New Lead</DialogTitle>
+   858→          <DialogDescription>Add a new prospect to your pipeline</DialogDescription>
+   859→        </DialogHeader>
+   860→        <LeadFormFields form={form} setForm={setForm} />
+   861→        <DialogFooter>
+   862→          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+   863→          <Button onClick={submit} disabled={saving} className="gradient-brand text-white">
+   864→            {saving ? "Creating…" : "Create Lead"}
+   865→          </Button>
+   866→        </DialogFooter>
+   867→      </DialogContent>
+   868→    </Dialog>
+   869→  )
+   870→}
+   871→
+   872→// ============================================================
+   873→// Edit Lead Dialog (reuses LeadFormFields, prefilled)
+   874→// ============================================================
+   875→function EditLeadDialog({
+   876→  lead, onOpenChange, onSaved,
+   877→}: {
+   878→  lead: Lead | null
+   879→  onOpenChange: (v: boolean) => void
+   880→  onSaved: () => void
+   881→}) {
+   882→  const [saving, setSaving] = React.useState(false)
+   883→  const [form, setForm] = React.useState<LeadFormState>(EMPTY_FORM)
+   884→
+   885→  // Load existing lead data into form fields when lead changes
+   886→  React.useEffect(() => {
+   887→    if (lead) {
+   888→      setForm({
+   889→        firstName: lead.firstName || "",
+   890→        lastName: lead.lastName || "",
+   891→        email: lead.email || "",
+   892→        phone: lead.phone || "",
+   893→        company: lead.company || "",
+   894→        title: lead.title || "",
+   895→        source: lead.source || "Website",
+   896→        status: lead.status || "New",
+   897→        estimatedValue: lead.estimatedValue ?? 0,
+   898→        industry: lead.industry || "",
+   899→        notes: lead.notes || "",
+   900→      })
+   901→    }
+   902→  }, [lead])
+   903→
+   904→  const submit = async () => {
+   905→    if (!lead) return
+   906→    if (!form.firstName || !form.lastName || !form.email) {
+   907→      toast.error("First name, last name, and email are required")
+   908→      return
+   909→    }
+   910→    setSaving(true)
+   911→    try {
+   912→      const res = await fetch(`/api/leads/${lead.id}`, {
+   913→        method: "PATCH", headers: { "Content-Type": "application/json" },
+   914→        body: JSON.stringify({
+   915→          firstName: form.firstName,
+   916→          lastName: form.lastName,
+   917→          email: form.email,
+   918→          phone: form.phone,
+   919→          company: form.company,
+   920→          title: form.title,
+   921→          source: form.source,
+   922→          status: form.status,
+   923→          estimatedValue: form.estimatedValue,
+   924→          industry: form.industry,
+   925→          notes: form.notes,
+   926→        }),
+   927→      })
+   928→      if (!res.ok) throw new Error()
+   929→      toast.success("Lead updated successfully")
+   930→      onOpenChange(false)
+   931→      onSaved()
+   932→    } catch {
+   933→      toast.error("Failed to update lead")
+   934→    } finally {
+   935→      setSaving(false)
+   936→    }
+   937→  }
+   938→
+   939→  return (
+   940→    <Dialog open={!!lead} onOpenChange={onOpenChange}>
+   941→      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+   942→        <DialogHeader>
+   943→          <DialogTitle>Edit Lead</DialogTitle>
+   944→          <DialogDescription>
+   945→            Update details for {lead?.firstName} {lead?.lastName}
+   946→          </DialogDescription>
+   947→        </DialogHeader>
+   948→        <LeadFormFields form={form} setForm={setForm} />
+   949→        <DialogFooter>
+   950→          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+   951→          <Button onClick={submit} disabled={saving} className="gradient-brand text-white">
+   952→            {saving ? "Saving…" : "Save Changes"}
+   953→          </Button>
+   954→        </DialogFooter>
+   955→      </DialogContent>
+   956→    </Dialog>
+   957→  )
+   958→}
+   959→
+   960→// ============================================================
+   961→// View Lead Details Dialog
+   962→// ============================================================
+   963→function ViewLeadDialog({
+   964→  lead, onOpenChange, onEdit, onConvert, onDelete, onLogCall, onSendEmail,
+   965→}: {
+   966→  lead: Lead | null
+   967→  onOpenChange: (v: boolean) => void
+   968→  onEdit: (lead: Lead) => void
+   969→  onConvert: (lead: Lead) => void
+   970→  onDelete: (lead: Lead) => void
+   971→  onLogCall: (lead: Lead) => void
+   972→  onSendEmail: (lead: Lead) => void
+   973→}) {
+   974→  const [activities, setActivities] = React.useState<Activity[]>([])
+   975→  const [loadingActivities, setLoadingActivities] = React.useState(false)
+   976→
+   977→  React.useEffect(() => {
+   978→    if (!lead) { setActivities([]); return }
+   979→    let cancelled = false
+   980→    setLoadingActivities(true)
+   981→    fetch("/api/activities")
+   982→      .then((r) => r.ok ? r.json() : [])
+   983→      .then((all: Activity[]) => {
+   984→        if (cancelled) return
+   985→        const matched = all.filter((a) => a.leadId === lead.id)
+   986→        setActivities(matched.length > 0 ? matched : mockActivitiesForLead(lead))
+   987→      })
+   988→      .catch(() => {
+   989→        if (!cancelled) setActivities(mockActivitiesForLead(lead))
+   990→      })
+   991→      .finally(() => { if (!cancelled) setLoadingActivities(false) })
+   992→    return () => { cancelled = true }
+   993→  }, [lead])
+   994→
+   995→  if (!lead) return null
+   996→  const fullName = `${lead.firstName} ${lead.lastName}`
+   997→  const tags = lead.tags ? lead.tags.split(",").map((t) => t.trim()).filter(Boolean) : []
+   998→
+   999→  return (
+  1000→    <Dialog open={!!lead} onOpenChange={onOpenChange}>
+  1001→      <DialogContent className="sm:max-w-2xl max-h-[92vh] overflow-hidden flex flex-col">
+  1002→        <DialogHeader>
+  1003→          <div className="flex items-start gap-3">
+  1004→            <Avatar className="h-12 w-12 shrink-0">
+  1005→              <AvatarFallback className={cn("text-sm font-semibold", colorFromString(fullName))}>
+  1006→                {initials(fullName)}
+  1007→              </AvatarFallback>
+  1008→            </Avatar>
+  1009→            <div className="min-w-0 flex-1">
+  1010→              <DialogTitle className="truncate text-lg">{fullName}</DialogTitle>
+  1011→              <DialogDescription className="truncate">
+  1012→                {lead.title || "Lead"}{lead.company ? ` · ${lead.company}` : ""}
+  1013→              </DialogDescription>
+  1014→              <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+  1015→                <StatusBadge tone={leadStatusTone(lead.status)} size="sm" dot>{lead.status}</StatusBadge>
+  1016→                <StatusBadge tone={scoreTone(lead.score)} size="sm">Score {lead.score}</StatusBadge>
+  1017→                <Badge variant="outline" className="text-[10px]">{lead.source}</Badge>
+  1018→              </div>
+  1019→            </div>
+  1020→          </div>
+  1021→        </DialogHeader>
+  1022→
+  1023→        {/* Action buttons */}
+  1024→        <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 -mt-1">
+  1025→          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onEdit(lead)}>
+  1026→            <Pencil className="h-3.5 w-3.5" /> Edit
+  1027→          </Button>
+  1028→          <Button size="sm" className="gradient-brand text-white gap-1.5" onClick={() => onConvert(lead)}>
+  1029→            <Sparkles className="h-3.5 w-3.5" /> Convert
+  1030→          </Button>
+  1031→          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onLogCall(lead)}>
+  1032→            <Phone className="h-3.5 w-3.5" /> Log Call
+  1033→          </Button>
+  1034→          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onSendEmail(lead)}>
+  1035→            <Mail className="h-3.5 w-3.5" /> Email
+  1036→          </Button>
+  1037→          <Button size="sm" variant="outline" className="gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30" onClick={() => onDelete(lead)}>
+  1038→            <Trash2 className="h-3.5 w-3.5" /> Delete
+  1039→          </Button>
+  1040→        </div>
+  1041→
+  1042→        {/* Scrollable content */}
+  1043→        <ScrollArea className="flex-1 -mx-1 px-1">
+  1044→          <div className="space-y-4 pb-2">
+  1045→            {/* Contact & company info */}
+  1046→            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+  1047→              <Card className="p-3 space-y-2.5">
+  1048→                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Contact</p>
+  1049→                <ViewRow icon={Mail} label="Email" value={lead.email} />
+  1050→                <ViewRow icon={Phone} label="Phone" value={lead.phone} />
+  1051→                <ViewRow icon={MapPin} label="Location" value={[lead.city, lead.country].filter(Boolean).join(", ") || null} />
+  1052→                <ViewRow icon={Clock} label="Last Contacted" value={lead.lastContacted ? formatDateTime(lead.lastContacted) : "Never"} />
+  1053→              </Card>
+  1054→              <Card className="p-3 space-y-2.5">
+  1055→                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Company</p>
+  1056→                <ViewRow icon={Building2} label="Company" value={lead.company} />
+  1057→                <ViewRow icon={Users} label="Title" value={lead.title} />
+  1058→                <ViewRow icon={Sparkles} label="Industry" value={lead.industry} />
+  1059→                <ViewRow icon={ArrowRightCircle} label="Est. Value" value={formatCurrency(lead.estimatedValue, "INR", false)} />
+  1060→              </Card>
+  1061→            </div>
+  1062→
+  1063→            {/* Tags */}
+  1064→            {tags.length > 0 && (
+  1065→              <div className="flex flex-wrap items-center gap-1.5">
+  1066→                <span className="text-xs font-medium text-muted-foreground mr-1">Tags:</span>
+  1067→                {tags.map((t) => (
+  1068→                  <Badge key={t} variant="secondary" className="text-[10px]">{t}</Badge>
+  1069→                ))}
+  1070→              </div>
+  1071→            )}
+  1072→
+  1073→            {/* Notes */}
+  1074→            {lead.notes && (
+  1075→              <Card className="p-3">
+  1076→                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-1.5">Notes</p>
+  1077→                <p className="text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">{lead.notes}</p>
+  1078→              </Card>
+  1079→            )}
+  1080→
+  1081→            {/* Activity timeline */}
+  1082→            <div>
+  1083→              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">
+  1084→                Activity Timeline
+  1085→              </p>
+  1086→              {loadingActivities ? (
+  1087→                <div className="space-y-2">
+  1088→                  {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-12 rounded-lg" />)}
+  1089→                </div>
+  1090→              ) : activities.length === 0 ? (
+  1091→                <Card className="p-4 text-center text-xs text-muted-foreground">
+  1092→                  No activities recorded yet.
+  1093→                </Card>
+  1094→              ) : (
+  1095→                <ol className="relative space-y-2.5 border-l border-border ml-2 pl-4">
+  1096→                  {activities.slice(0, 6).map((a) => (
+  1097→                    <li key={a.id} className="relative">
+  1098→                      <span className={cn(
+  1099→                        "absolute -left-[21px] top-1 h-2.5 w-2.5 rounded-full ring-2 ring-background",
+  1100→                        a.type === "Call" ? "bg-emerald-500"
+  1101→                        : a.type === "Email" ? "bg-sky-500"
+  1102→                        : a.type === "Meeting" ? "bg-amber-500"
+  1103→                        : "bg-muted-foreground"
+  1104→                      )} />
+  1105→                      <div className="flex items-center gap-2 flex-wrap">
+  1106→                        <Badge variant="outline" className="text-[10px] py-0">{a.type}</Badge>
+  1107→                        <span className="text-xs font-medium">{a.title}</span>
+  1108→                        {a.direction && (
+  1109→                          <span className="text-[10px] text-muted-foreground">{a.direction}</span>
+  1110→                        )}
+  1111→                      </div>
+  1112→                      {a.description && (
+  1113→                        <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">{a.description}</p>
+  1114→                      )}
+  1115→                      <p className="text-[10px] text-muted-foreground mt-0.5">
+  1116→                        {formatRelative(a.occurredAt)}
+  1117→                        {a.performedBy ? ` · by ${a.performedBy}` : ""}
+  1118→                      </p>
+  1119→                    </li>
+  1120→                  ))}
+  1121→                </ol>
+  1122→              )}
+  1123→            </div>
+  1124→
+  1125→            {/* Meta */}
+  1126→            <div className="flex items-center justify-between border-t border-border/60 pt-2 text-[10px] text-muted-foreground">
+  1127→              <span>Created {formatDate(lead.createdAt, "MMM d, yyyy")}</span>
+  1128→              <span>Owner: {lead.ownerId || "Unassigned"}</span>
+  1129→            </div>
+  1130→          </div>
+  1131→        </ScrollArea>
+  1132→      </DialogContent>
+  1133→    </Dialog>
+  1134→  )
+  1135→}
+  1136→
+  1137→function ViewRow({
+  1138→  icon: Icon, label, value,
+  1139→}: {
+  1140→  icon: React.ComponentType<{ className?: string }>
+  1141→  label: string
+  1142→  value: string | null | undefined
+  1143→}) {
+  1144→  return (
+  1145→    <div className="flex items-start gap-2">
+  1146→      <Icon className="h-3.5 w-3.5 mt-0.5 text-muted-foreground shrink-0" />
+  1147→      <div className="min-w-0 flex-1">
+  1148→        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+  1149→        <p className="text-sm truncate">{value || "—"}</p>
+  1150→      </div>
+  1151→    </div>
+  1152→  )
+  1153→}
+  1154→
+  1155→function mockActivitiesForLead(lead: Lead): Activity[] {
+  1156→  const now = Date.now()
+  1157→  const day = 24 * 60 * 60 * 1000
+  1158→  return [
+  1159→    {
+  1160→      id: "mock-1", type: "Note", title: "Lead created",
+  1161→      description: `${lead.firstName} was added as a new lead from ${lead.source}.`,
+  1162→      occurredAt: lead.createdAt, performedBy: lead.ownerId || "u1",
+  1163→      direction: null, duration: null, outcome: null,
+  1164→      leadId: lead.id, customerId: null, opportunityId: null,
+  1165→    },
+  1166→    {
+  1167→      id: "mock-2", type: "Email", title: "Initial outreach email sent",
+  1168→      description: `Welcome email sent to ${lead.email}.`,
+  1169→      occurredAt: new Date(now - 2 * day).toISOString(),
+  1170→      performedBy: lead.ownerId || "u1", direction: "Outgoing", duration: null, outcome: "Sent",
+  1171→      leadId: lead.id, customerId: null, opportunityId: null,
+  1172→    },
+  1173→    {
+  1174→      id: "mock-3", type: "Call", title: "Discovery call",
+  1175→      description: lead.notes || "Discussed requirements and next steps.",
+  1176→      occurredAt: new Date(now - 5 * day).toISOString(),
+  1177→      performedBy: lead.ownerId || "u1", direction: "Outgoing", duration: 25, outcome: "Interested",
+  1178→      leadId: lead.id, customerId: null, opportunityId: null,
+  1179→    },
+  1180→  ]
+  1181→}
+  1182→
+  1183→// ============================================================
+  1184→// Convert Lead Confirmation Dialog
+  1185→// ============================================================
+  1186→function ConvertConfirmDialog({
+  1187→  lead, onOpenChange, onConfirm,
+  1188→}: {
+  1189→  lead: Lead | null
+  1190→  onOpenChange: (v: boolean) => void
+  1191→  onConfirm: () => void | Promise<void>
+  1192→}) {
+  1193→  const [converting, setConverting] = React.useState(false)
+  1194→
+  1195→  const handleConfirm = async () => {
+  1196→    setConverting(true)
+  1197→    try { await onConfirm() }
+  1198→    finally { setConverting(false) }
+  1199→  }
+  1200→
+  1201→  return (
+  1202→    <AlertDialog open={!!lead} onOpenChange={(v) => { if (!converting) onOpenChange(v) }}>
+  1203→      <AlertDialogContent>
+  1204→        <AlertDialogHeader>
+  1205→          <AlertDialogTitle className="flex items-center gap-2">
+  1206→            <Sparkles className="h-5 w-5 text-primary" />
+  1207→            Convert Lead to Customer?
+  1208→          </AlertDialogTitle>
+  1209→          <AlertDialogDescription>
+  1210→            This will create a <strong>Customer</strong>, <strong>Contact</strong>, and <strong>Opportunity</strong> from this lead. The lead will be marked as <strong>Won</strong> and you will be navigated to the Customers module. This action cannot be undone.
+  1211→          </AlertDialogDescription>
+  1212→        </AlertDialogHeader>
+  1213→        {lead && (
+  1214→          <div className="rounded-lg border border-border/60 bg-muted/40 p-3 space-y-1.5">
+  1215→            <div className="flex items-center justify-between text-xs">
+  1216→              <span className="text-muted-foreground">Lead</span>
+  1217→              <span className="font-medium">{lead.firstName} {lead.lastName}</span>
+  1218→            </div>
+  1219→            <div className="flex items-center justify-between text-xs">
+  1220→              <span className="text-muted-foreground">Customer name</span>
+  1221→              <span className="font-medium">{lead.company || `${lead.firstName} ${lead.lastName}`}</span>
+  1222→            </div>
+  1223→            <div className="flex items-center justify-between text-xs">
+  1224→              <span className="text-muted-foreground">Deal value</span>
+  1225→              <span className="font-medium tabular-nums">{formatCurrency(lead.estimatedValue, "INR", true)}</span>
+  1226→            </div>
+  1227→          </div>
+  1228→        )}
+  1229→        <AlertDialogFooter>
+  1230→          <AlertDialogCancel disabled={converting}>Cancel</AlertDialogCancel>
+  1231→          <AlertDialogAction
+  1232→            disabled={converting}
+  1233→            onClick={(e) => { e.preventDefault(); handleConfirm() }}
+  1234→            className="gradient-brand text-white"
+  1235→          >
+  1236→            {converting ? (
+  1237→              <><Sparkles className="h-4 w-4 mr-2 animate-pulse" /> Converting…</>
+  1238→            ) : (
+  1239→              <><CheckCircle2 className="h-4 w-4 mr-2" /> Convert Lead</>
+  1240→            )}
+  1241→          </AlertDialogAction>
+  1242→        </AlertDialogFooter>
+  1243→      </AlertDialogContent>
+  1244→    </AlertDialog>
+  1245→  )
+  1246→}
+  1247→
+  1248→// ============================================================
+  1249→// Import Lead Dialog (CSV upload + parse + create)
+  1250→// ============================================================
+  1251→function ImportLeadDialog({
+  1252→  open, onOpenChange, onImported,
+  1253→}: {
+  1254→  open: boolean
+  1255→  onOpenChange: (v: boolean) => void
+  1256→  onImported: () => void
+  1257→}) {
+  1258→  const [importing, setImporting] = React.useState(false)
+  1259→  const [progress, setProgress] = React.useState<{ done: number; total: number } | null>(null)
+  1260→  const inputRef = React.useRef<HTMLInputElement>(null)
+  1261→
+  1262→  const handleFile = async (file: File) => {
+  1263→    if (!file) return
+  1264→    if (!file.name.toLowerCase().endsWith(".csv")) {
+  1265→      toast.error("Please upload a .csv file")
+  1266→      return
+  1267→    }
+  1268→    setImporting(true)
+  1269→    try {
+  1270→      const text = await file.text()
+  1271→      const rows = parseCSV(text)
+  1272→      if (rows.length < 2) {
+  1273→        toast.error("CSV appears to be empty or has no data rows")
+  1274→        return
+  1275→      }
+  1276→      const headers = rows[0].map((h) => h.trim().toLowerCase())
+  1277→      const idx = (name: string) => headers.findIndex((h) => h === name || h.includes(name))
+  1278→      const iFirst = idx("first")
+  1279→      const iLast = idx("last")
+  1280→      const iEmail = idx("email")
+  1281→      const iPhone = idx("phone")
+  1282→      const iCompany = idx("company")
+  1283→      const iTitle = idx("title")
+  1284→      const iSource = idx("source")
+  1285→      const iStatus = idx("status")
+  1286→      const iValue = idx("value")
+  1287→      const iIndustry = idx("industry")
+  1288→      const iNotes = idx("notes")
+  1289→
+  1290→      const dataRows = rows.slice(1)
+  1291→      let created = 0
+  1292→      let failed = 0
+  1293→      setProgress({ done: 0, total: dataRows.length })
+  1294→      for (let i = 0; i < dataRows.length; i++) {
+  1295→        const r = dataRows[i]
+  1296→        const firstName = (iFirst >= 0 ? r[iFirst] : "").trim()
+  1297→        const lastName = (iLast >= 0 ? r[iLast] : "").trim()
+  1298→        const email = (iEmail >= 0 ? r[iEmail] : "").trim()
+  1299→        if (!firstName || !lastName || !email) { failed++; setProgress({ done: i + 1, total: dataRows.length }); continue }
+  1300→        const payload: Record<string, unknown> = {
+  1301→          firstName, lastName, email,
+  1302→          phone: iPhone >= 0 ? r[iPhone].trim() : "",
+  1303→          company: iCompany >= 0 ? r[iCompany].trim() : "",
+  1304→          title: iTitle >= 0 ? r[iTitle].trim() : "",
+  1305→          source: iSource >= 0 && r[iSource].trim() ? r[iSource].trim() : "Website",
+  1306→          status: iStatus >= 0 && r[iStatus].trim() ? r[iStatus].trim() : "New",
+  1307→          estimatedValue: iValue >= 0 && r[iValue].trim() ? Number(r[iValue]) || 0 : 0,
+  1308→          industry: iIndustry >= 0 ? r[iIndustry].trim() : "",
+  1309→          notes: iNotes >= 0 ? r[iNotes].trim() : "",
+  1310→          score: Math.floor(Math.random() * 40) + 10,
+  1311→        }
+  1312→        try {
+  1313→          const res = await fetch("/api/leads", {
+  1314→            method: "POST", headers: { "Content-Type": "application/json" },
+  1315→            body: JSON.stringify(payload),
+  1316→          })
+  1317→          if (res.ok) created++; else failed++
+  1318→        } catch { failed++ }
+  1319→        setProgress({ done: i + 1, total: dataRows.length })
+  1320→      }
+  1321→      if (created > 0) {
+  1322→        toast.success(`Imported ${created} lead${created > 1 ? "s" : ""}${failed > 0 ? ` (${failed} skipped)` : ""}`)
+  1323→        onImported()
+  1324→        onOpenChange(false)
+  1325→      } else {
+  1326→        toast.error("No leads were imported — check the CSV format")
+  1327→      }
+  1328→    } catch (err) {
+  1329→      console.error(err)
+  1330→      toast.error("Failed to parse CSV file")
+  1331→    } finally {
+  1332→      setImporting(false)
+  1333→      setProgress(null)
+  1334→      if (inputRef.current) inputRef.current.value = ""
+  1335→    }
+  1336→  }
+  1337→
+  1338→  const downloadTemplate = () => {
+  1339→    const template = "First Name,Last Name,Email,Phone,Company,Title,Source,Status,Estimated Value,Industry,Notes\nJames,Anderson,james@acme.com,+1 555-0100,Acme Inc,VP Sales,Website,New,50000,Technology,Warm lead from trade show\n"
+  1340→    downloadFile("leads-template.csv", template)
+  1341→    toast.success("Template downloaded")
+  1342→  }
+  1343→
+  1344→  return (
+  1345→    <Dialog open={open} onOpenChange={(v) => !importing && onOpenChange(v)}>
+  1346→      <DialogContent className="sm:max-w-md">
+  1347→        <DialogHeader>
+  1348→          <DialogTitle>Import Leads from CSV</DialogTitle>
+  1349→          <DialogDescription>
+  1350→            Upload a CSV file with lead data. The first row should contain column headers.
+  1351→          </DialogDescription>
+  1352→        </DialogHeader>
+  1353→
+  1354→        <div className="space-y-3 py-2">
+  1355→          <div
+  1356→            className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border/70 bg-muted/30 p-6 text-center cursor-pointer hover:border-primary/50 hover:bg-primary/5 transition-colors"
+  1357→            onClick={() => inputRef.current?.click()}
+  1358→            onDragOver={(e) => { e.preventDefault(); e.stopPropagation() }}
+  1359→            onDrop={(e) => {
+  1360→              e.preventDefault()
+  1361→              const file = e.dataTransfer.files?.[0]
+  1362→              if (file) handleFile(file)
+  1363→            }}
+  1364→          >
+  1365→            <Upload className="h-8 w-8 text-muted-foreground" />
+  1366→            <div>
+  1367→              <p className="text-sm font-medium">{importing ? "Importing…" : "Click to upload or drag & drop"}</p>
+  1368→              <p className="text-xs text-muted-foreground mt-0.5">CSV file only · max a few hundred rows</p>
+  1369→            </div>
+  1370→            <input
+  1371→              ref={inputRef}
+  1372→              type="file"
+  1373→              accept=".csv,text/csv"
+  1374→              className="hidden"
+  1375→              onChange={(e) => {
+  1376→                const file = e.target.files?.[0]
+  1377→                if (file) handleFile(file)
+  1378→              }}
+  1379→            />
+  1380→          </div>
+  1381→
+  1382→          {progress && (
+  1383→            <div className="space-y-1.5">
+  1384→              <div className="flex items-center justify-between text-xs">
+  1385→                <span className="text-muted-foreground">Importing…</span>
+  1386→                <span className="font-medium tabular-nums">{progress.done} / {progress.total}</span>
+  1387→              </div>
+  1388→              <Progress value={(progress.done / progress.total) * 100} className="h-1.5" />
+  1389→            </div>
+  1390→          )}
+  1391→
+  1392→          <div className="flex items-center justify-between">
+  1393→            <Button variant="link" size="sm" className="h-7 px-2 text-xs" onClick={downloadTemplate}>
+  1394→              <Download className="h-3 w-3 mr-1.5" /> Download CSV template
+  1395→            </Button>
+  1396→          </div>
+  1397→
+  1398→          <div className="rounded-lg bg-muted/40 p-2.5 text-[11px] text-muted-foreground">
+  1399→            <p className="font-medium text-foreground mb-1">Expected columns (case-insensitive):</p>
+  1400→            <p className="leading-relaxed">First Name, Last Name, Email (required) · Phone, Company, Title, Source, Status, Estimated Value, Industry, Notes (optional)</p>
+  1401→          </div>
+  1402→        </div>
+  1403→
+  1404→        <DialogFooter>
+  1405→          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={importing}>Cancel</Button>
+  1406→        </DialogFooter>
+  1407→      </DialogContent>
+  1408→    </Dialog>
+  1409→  )
+  1410→}
+  1411→

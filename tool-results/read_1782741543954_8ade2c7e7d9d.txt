@@ -1,0 +1,765 @@
+     1→"use client"
+     2→
+     3→import * as React from "react"
+     4→import {
+     5→  UserCircle, Plus, Search, Users, DollarSign, HeartPulse, AlertTriangle,
+     6→  Mail, Phone, Globe, MapPin, Building2, Calendar, Trash2, Star, Tag,
+     7→  TrendingUp, FileText, MoreHorizontal,
+     8→} from "lucide-react"
+     9→import { motion } from "framer-motion"
+    10→import { toast } from "sonner"
+    11→import { Card, CardContent } from "@/components/ui/card"
+    12→import { Button } from "@/components/ui/button"
+    13→import { Badge } from "@/components/ui/badge"
+    14→import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+    15→import { Input } from "@/components/ui/input"
+    16→import { Label } from "@/components/ui/label"
+    17→import { Progress } from "@/components/ui/progress"
+    18→import { Separator } from "@/components/ui/separator"
+    19→import {
+    20→  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+    21→  DropdownMenuTrigger, DropdownMenuSeparator,
+    22→} from "@/components/ui/dropdown-menu"
+    23→import {
+    24→  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+    25→} from "@/components/ui/dialog"
+    26→import {
+    27→  Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription,
+    28→} from "@/components/ui/sheet"
+    29→import {
+    30→  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    31→} from "@/components/ui/select"
+    32→import { Textarea } from "@/components/ui/textarea"
+    33→import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+    34→import { ScrollArea } from "@/components/ui/scroll-area"
+    35→import { ModuleContainer } from "@/components/crm/module-container"
+    36→import { PageHeader } from "@/components/ui/page-header"
+    37→import { StatCard } from "@/components/ui/stat-card"
+    38→import { StatusBadge } from "@/components/ui/status-badge"
+    39→import { Skeleton } from "@/components/ui/skeleton"
+    40→import { EmptyState } from "@/components/ui/empty-state"
+    41→import {
+    42→  formatCurrency, formatDate, formatRelative, initials, colorFromString,
+    43→  healthTone, type StatusTone,
+    44→} from "@/lib/format"
+    45→import { cn } from "@/lib/utils"
+    46→
+    47→// ---- Types ----
+    48→interface Customer {
+    49→  id: string
+    50→  name: string
+    51→  type: string
+    52→  email: string | null
+    53→  phone: string | null
+    54→  website: string | null
+    55→  industry: string | null
+    56→  employees: number | null
+    57→  annualRevenue: number | null
+    58→  gstNumber: string | null
+    59→  billingAddress: string | null
+    60→  shippingAddress: string | null
+    61→  country: string | null
+    62→  city: string | null
+    63→  status: string
+    64→  segment: string | null
+    65→  healthScore: number
+    66→  lifetimeValue: number
+    67→  currency: string
+    68→  ownerId: string | null
+    69→  tags: string | null
+    70→  notes: string | null
+    71→  createdAt: string
+    72→  _count?: { contacts: number; opportunities: number; tickets: number }
+    73→}
+    74→
+    75→const SEGMENTS = ["Enterprise", "SMB", "Startup", "VIP"]
+    76→const STATUSES = ["Active", "Inactive", "Churned", "Prospect"]
+    77→const INDUSTRIES = ["Technology", "Finance", "Healthcare", "Manufacturing", "Retail", "Education", "Media", "Energy", "Real Estate", "Logistics"]
+    78→const TYPES = ["Individual", "Company"]
+    79→const OWNERS = ["Sarah Chen", "Mike Ross", "Priya Patel", "James Lee", "Anna Smith"]
+    80→
+    81→function customerStatusTone(status: string): StatusTone {
+    82→  switch (status) {
+    83→    case "Active": return "success"
+    84→    case "Prospect": return "info"
+    85→    case "Inactive": return "warning"
+    86→    case "Churned": return "danger"
+    87→    default: return "neutral"
+    88→  }
+    89→}
+    90→
+    91→function segmentTone(segment: string | null): StatusTone {
+    92→  switch (segment) {
+    93→    case "Enterprise": return "brand"
+    94→    case "VIP": return "warning"
+    95→    case "SMB": return "info"
+    96→    case "Startup": return "success"
+    97→    default: return "neutral"
+    98→  }
+    99→}
+   100→
+   101→// ============================================================
+   102→// Main Module
+   103→// ============================================================
+   104→export function CustomersModule() {
+   105→  const [customers, setCustomers] = React.useState<Customer[]>([])
+   106→  const [loading, setLoading] = React.useState(true)
+   107→  const [createOpen, setCreateOpen] = React.useState(false)
+   108→  const [selected, setSelected] = React.useState<Customer | null>(null)
+   109→  const [search, setSearch] = React.useState("")
+   110→  const [segment, setSegment] = React.useState("All")
+   111→  const [status, setStatus] = React.useState("All")
+   112→
+   113→  const load = React.useCallback(async () => {
+   114→    setLoading(true)
+   115→    try {
+   116→      const res = await fetch("/api/customers")
+   117→      if (res.ok) setCustomers(await res.json())
+   118→    } catch {
+   119→      toast.error("Failed to load customers")
+   120→    } finally {
+   121→      setLoading(false)
+   122→    }
+   123→  }, [])
+   124→
+   125→  React.useEffect(() => { load() }, [load])
+   126→
+   127→  const filtered = React.useMemo(() => {
+   128→    return customers.filter((c) => {
+   129→      if (segment !== "All" && c.segment !== segment) return false
+   130→      if (status !== "All" && c.status !== status) return false
+   131→      if (search.trim()) {
+   132→        const q = search.toLowerCase()
+   133→        const match =
+   134→          c.name.toLowerCase().includes(q) ||
+   135→          (c.industry || "").toLowerCase().includes(q) ||
+   136→          (c.email || "").toLowerCase().includes(q)
+   137→        if (!match) return false
+   138→      }
+   139→      return true
+   140→    })
+   141→  }, [customers, segment, status, search])
+   142→
+   143→  // Stats
+   144→  const activeCount = customers.filter((c) => c.status === "Active").length
+   145→  const totalLTV = customers.reduce((s, c) => s + c.lifetimeValue, 0)
+   146→  const avgHealth = customers.length > 0
+   147→    ? Math.round(customers.reduce((s, c) => s + c.healthScore, 0) / customers.length)
+   148→    : 0
+   149→  const atRiskCount = customers.filter((c) => c.healthScore < 50).length
+   150→
+   151→  const deleteCustomer = async (id: string) => {
+   152→    const prev = customers
+   153→    setCustomers((cs) => cs.filter((c) => c.id !== id))
+   154→    if (selected?.id === id) setSelected(null)
+   155→    try {
+   156→      await fetch(`/api/customers/${id}`, { method: "DELETE" })
+   157→      toast.success("Customer deleted")
+   158→    } catch {
+   159→      setCustomers(prev)
+   160→      toast.error("Failed to delete customer")
+   161→    }
+   162→  }
+   163→
+   164→  return (
+   165→    <ModuleContainer>
+   166→      <PageHeader
+   167→        title="Customers"
+   168→        description="Manage your customer relationships and accounts"
+   169→        icon={UserCircle}
+   170→        actions={
+   171→          <Button size="sm" className="gradient-brand text-white shadow-brand gap-1.5" onClick={() => setCreateOpen(true)}>
+   172→            <Plus className="h-4 w-4" /> New Customer
+   173→          </Button>
+   174→        }
+   175→      />
+   176→
+   177→      {/* Stat cards */}
+   178→      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+   179→        <StatCard title="Active Customers" value={activeCount} icon={Users} subtitle={`${customers.length} total`} gradient="brand" delay={0} />
+   180→        <StatCard title="Total LTV" value={formatCurrency(totalLTV, "INR", true)} icon={DollarSign} change={12.4} changeLabel="vs last qtr" gradient="amber" delay={0.05} />
+   181→        <StatCard title="Avg Health Score" value={avgHealth} icon={HeartPulse} subtitle="out of 100" gradient="teal" delay={0.1} />
+   182→        <StatCard title="At-Risk Accounts" value={atRiskCount} icon={AlertTriangle} subtitle="Health < 50" gradient="rose" delay={0.15} />
+   183→      </div>
+   184→
+   185→      {/* Filters */}
+   186→      <Card className="p-3">
+   187→        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+   188→          <div className="relative flex-1 max-w-sm">
+   189→            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+   190→            <Input
+   191→              value={search}
+   192→              onChange={(e) => setSearch(e.target.value)}
+   193→              placeholder="Search by name, industry, email…"
+   194→              className="pl-9 h-9"
+   195→            />
+   196→          </div>
+   197→          <div className="flex flex-wrap items-center gap-2">
+   198→            <Tabs value={segment} onValueChange={setSegment}>
+   199→              <TabsList className="h-9">
+   200→                <TabsTrigger value="All" className="text-xs">All</TabsTrigger>
+   201→                {SEGMENTS.map((s) => (
+   202→                  <TabsTrigger key={s} value={s} className="text-xs">{s}</TabsTrigger>
+   203→                ))}
+   204→              </TabsList>
+   205→            </Tabs>
+   206→            <Select value={status} onValueChange={setStatus}>
+   207→              <SelectTrigger className="h-9 w-[130px]"><SelectValue placeholder="Status" /></SelectTrigger>
+   208→              <SelectContent>
+   209→                <SelectItem value="All">All Status</SelectItem>
+   210→                {STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+   211→              </SelectContent>
+   212→            </Select>
+   213→          </div>
+   214→        </div>
+   215→      </Card>
+   216→
+   217→      {/* Grid */}
+   218→      {loading ? (
+   219→        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+   220→          {Array.from({ length: 6 }).map((_, i) => (
+   221→            <Skeleton key={i} className="h-56 rounded-xl" />
+   222→          ))}
+   223→        </div>
+   224→      ) : filtered.length === 0 ? (
+   225→        <Card>
+   226→          <CardContent className="py-12">
+   227→            <EmptyState
+   228→              icon={UserCircle}
+   229→              title="No customers found"
+   230→              description="Try adjusting your search or filters, or create a new customer."
+   231→              action={
+   232→                <Button size="sm" className="gradient-brand text-white" onClick={() => setCreateOpen(true)}>
+   233→                  <Plus className="h-4 w-4 mr-1.5" /> New Customer
+   234→                </Button>
+   235→              }
+   236→            />
+   237→          </CardContent>
+   238→        </Card>
+   239→      ) : (
+   240→        <motion.div
+   241→          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+   242→          initial="hidden"
+   243→          animate="show"
+   244→          variants={{ show: { transition: { staggerChildren: 0.04 } } }}
+   245→        >
+   246→          {filtered.map((c) => (
+   247→            <CustomerCard
+   248→              key={c.id}
+   249→              customer={c}
+   250→              onClick={() => setSelected(c)}
+   251→              onDelete={() => deleteCustomer(c.id)}
+   252→            />
+   253→          ))}
+   254→        </motion.div>
+   255→      )}
+   256→
+   257→      {/* Detail sheet */}
+   258→      <CustomerDetailSheet
+   259→        customer={selected}
+   260→        open={!!selected}
+   261→        onOpenChange={(o) => !o && setSelected(null)}
+   262→        onDelete={deleteCustomer}
+   263→      />
+   264→
+   265→      {/* Create dialog */}
+   266→      <CreateCustomerDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} />
+   267→    </ModuleContainer>
+   268→  )
+   269→}
+   270→
+   271→// ============================================================
+   272→// Customer Card
+   273→// ============================================================
+   274→function CustomerCard({
+   275→  customer, onClick, onDelete,
+   276→}: {
+   277→  customer: Customer
+   278→  onClick: () => void
+   279→  onDelete: () => void
+   280→}) {
+   281→  const health = customer.healthScore
+   282→  const tags = customer.tags ? customer.tags.split(",").map((t) => t.trim()).filter(Boolean) : []
+   283→
+   284→  return (
+   285→    <motion.div
+   286→      variants={{
+   287→        hidden: { opacity: 0, y: 12 },
+   288→        show: { opacity: 1, y: 0, transition: { duration: 0.3 } },
+   289→      }}
+   290→    >
+   291→      <Card
+   292→        onClick={onClick}
+   293→        className="group relative overflow-hidden cursor-pointer hover:shadow-lg hover:-translate-y-0.5 hover:border-primary/30 transition-all duration-300"
+   294→      >
+   295→        {/* top accent */}
+   296→        <div className={cn("absolute inset-x-0 top-0 h-1", healthToneBar(health))} />
+   297→
+   298→        <CardContent className="relative p-5 space-y-4">
+   299→          {/* header */}
+   300→          <div className="flex items-start gap-3">
+   301→            <Avatar className="h-11 w-11 shrink-0 border">
+   302→              <AvatarFallback className={cn("text-sm font-semibold", colorFromString(customer.name))}>
+   303→                {initials(customer.name)}
+   304→              </AvatarFallback>
+   305→            </Avatar>
+   306→            <div className="min-w-0 flex-1">
+   307→              <div className="flex items-center gap-1.5">
+   308→                <h3 className="text-sm font-semibold truncate">{customer.name}</h3>
+   309→                {customer.type === "Company" && <Building2 className="h-3 w-3 text-muted-foreground shrink-0" />}
+   310→              </div>
+   311→              <p className="text-xs text-muted-foreground truncate">{customer.industry || "—"}</p>
+   312→            </div>
+   313→            <DropdownMenu>
+   314→              <DropdownMenuTrigger asChild>
+   315→                <button
+   316→                  onClick={(e) => e.stopPropagation()}
+   317→                  className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-foreground h-7 w-7 flex items-center justify-center rounded-md hover:bg-muted"
+   318→                >
+   319→                  <MoreHorizontal className="h-4 w-4" />
+   320→                </button>
+   321→              </DropdownMenuTrigger>
+   322→              <DropdownMenuContent align="end" className="w-40" onClick={(e) => e.stopPropagation()}>
+   323→                <DropdownMenuItem onClick={onClick}><FileText className="h-3.5 w-3.5 mr-2" /> View details</DropdownMenuItem>
+   324→                <DropdownMenuSeparator />
+   325→                <DropdownMenuItem className="text-rose-600" onClick={onDelete}>
+   326→                  <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
+   327→                </DropdownMenuItem>
+   328→              </DropdownMenuContent>
+   329→            </DropdownMenu>
+   330→          </div>
+   331→
+   332→          {/* badges */}
+   333→          <div className="flex flex-wrap items-center gap-1.5">
+   334→            {customer.segment && <StatusBadge tone={segmentTone(customer.segment)} size="sm">{customer.segment}</StatusBadge>}
+   335→            <StatusBadge tone={customerStatusTone(customer.status)} size="sm" dot>{customer.status}</StatusBadge>
+   336→          </div>
+   337→
+   338→          {/* health */}
+   339→          <div className="space-y-1.5">
+   340→            <div className="flex items-center justify-between text-xs">
+   341→              <span className="text-muted-foreground flex items-center gap-1">
+   342→                <HeartPulse className="h-3 w-3" /> Health
+   343→              </span>
+   344→              <span className="font-semibold tabular-nums">{health}</span>
+   345→            </div>
+   346→            <Progress
+   347→              value={health}
+   348→              className={cn("h-1.5", healthProgressClass(health))}
+   349→            />
+   350→          </div>
+   351→
+   352→          {/* metrics */}
+   353→          <div className="grid grid-cols-2 gap-2">
+   354→            <div className="rounded-lg bg-muted/40 p-2">
+   355→              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Lifetime Value</p>
+   356→              <p className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+   357→                {formatCurrency(customer.lifetimeValue, "INR", true)}
+   358→              </p>
+   359→            </div>
+   360→            <div className="rounded-lg bg-muted/40 p-2">
+   361→              <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Employees</p>
+   362→              <p className="text-sm font-bold tabular-nums">{customer.employees ? customer.employees.toLocaleString() : "—"}</p>
+   363→            </div>
+   364→          </div>
+   365→
+   366→          {/* footer */}
+   367→          <div className="flex items-center justify-between pt-1 border-t border-border/50">
+   368→            <div className="flex items-center gap-1 text-[10px] text-muted-foreground min-w-0">
+   369→              <Avatar className="h-4 w-4">
+   370→                <AvatarFallback className={cn("text-[7px] font-semibold", colorFromString(customer.ownerId || "Owner"))}>
+   371→                  {initials(customer.ownerId || "Unassigned")}
+   372→                </AvatarFallback>
+   373→              </Avatar>
+   374→              <span className="truncate">{customer.ownerId || "Unassigned"}</span>
+   375→            </div>
+   376→            {customer._count && (
+   377→              <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+   378→                <span className="flex items-center gap-0.5"><Users className="h-2.5 w-2.5" />{customer._count.contacts}</span>
+   379→                <span className="flex items-center gap-0.5"><TrendingUp className="h-2.5 w-2.5" />{customer._count.opportunities}</span>
+   380→              </div>
+   381→            )}
+   382→          </div>
+   383→
+   384→          {tags.length > 0 && (
+   385→            <div className="flex flex-wrap gap-1">
+   386→              {tags.slice(0, 3).map((t) => (
+   387→                <Badge key={t} variant="outline" className="text-[9px] py-0 px-1.5">
+   388→                  <Tag className="h-2 w-2 mr-0.5" />{t}
+   389→                </Badge>
+   390→              ))}
+   391→              {tags.length > 3 && <span className="text-[9px] text-muted-foreground">+{tags.length - 3}</span>}
+   392→            </div>
+   393→          )}
+   394→        </CardContent>
+   395→      </Card>
+   396→    </motion.div>
+   397→  )
+   398→}
+   399→
+   400→// helpers for progress bar coloring — return full Tailwind class tokens so the JIT picks them up
+   401→function healthToneBar(score: number) {
+   402→  if (score >= 75) return "bg-emerald-500"
+   403→  if (score >= 50) return "bg-amber-500"
+   404→  return "bg-rose-500"
+   405→}
+   406→function healthProgressClass(score: number) {
+   407→  if (score >= 75) return "[&>[data-slot=progress-indicator]]:bg-emerald-500"
+   408→  if (score >= 50) return "[&>[data-slot=progress-indicator]]:bg-amber-500"
+   409→  return "[&>[data-slot=progress-indicator]]:bg-rose-500"
+   410→}
+   411→
+   412→// ============================================================
+   413→// Customer Detail Sheet
+   414→// ============================================================
+   415→function CustomerDetailSheet({
+   416→  customer, open, onOpenChange, onDelete,
+   417→}: {
+   418→  customer: Customer | null
+   419→  open: boolean
+   420→  onOpenChange: (o: boolean) => void
+   421→  onDelete: (id: string) => void
+   422→}) {
+   423→  if (!customer) return null
+   424→  const tags = customer.tags ? customer.tags.split(",").map((t) => t.trim()).filter(Boolean) : []
+   425→
+   426→  return (
+   427→    <Sheet open={open} onOpenChange={onOpenChange}>
+   428→      <SheetContent side="right" className="w-full sm:max-w-lg p-0">
+   429→        <SheetHeader className="p-0">
+   430→          <SheetTitle className="sr-only">{customer.name}</SheetTitle>
+   431→          <SheetDescription className="sr-only">Customer details</SheetDescription>
+   432→        </SheetHeader>
+   433→
+   434→        <ScrollArea className="h-full">
+   435→          {/* Hero header */}
+   436→          <div className="relative overflow-hidden gradient-brand p-6 text-white">
+   437→            <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.25),transparent_55%)]" />
+   438→            <div className="absolute -right-6 -top-6 h-28 w-28 rounded-full bg-amber-400/20 blur-2xl" />
+   439→            <div className="relative flex items-start gap-4">
+   440→              <Avatar className="h-16 w-16 border-2 border-white/30 shrink-0">
+   441→                <AvatarFallback className="bg-white/20 text-white text-lg font-bold backdrop-blur-sm">
+   442→                  {initials(customer.name)}
+   443→                </AvatarFallback>
+   444→              </Avatar>
+   445→              <div className="min-w-0 flex-1">
+   446→                <div className="flex items-center gap-2 mb-1">
+   447→                  <h2 className="text-lg font-bold truncate">{customer.name}</h2>
+   448→                  {customer.type === "Company" && <Building2 className="h-4 w-4 text-white/80 shrink-0" />}
+   449→                </div>
+   450→                <p className="text-sm text-white/80 truncate">{customer.industry || "—"}</p>
+   451→                <div className="mt-2 flex flex-wrap gap-1.5">
+   452→                  {customer.segment && (
+   453→                    <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium backdrop-blur-sm">
+   454→                      {customer.segment}
+   455→                    </span>
+   456→                  )}
+   457→                  <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium backdrop-blur-sm">
+   458→                    <span className={cn("h-1.5 w-1.5 rounded-full", statusDot(customer.status))} />
+   459→                    {customer.status}
+   460→                  </span>
+   461→                </div>
+   462→              </div>
+   463→            </div>
+   464→
+   465→            {/* quick metrics */}
+   466→            <div className="relative mt-5 grid grid-cols-3 gap-2">
+   467→              <div className="rounded-xl bg-white/15 backdrop-blur-sm p-2.5">
+   468→                <p className="text-[10px] uppercase tracking-wide text-white/70">LTV</p>
+   469→                <p className="text-sm font-bold">{formatCurrency(customer.lifetimeValue, "INR", true)}</p>
+   470→              </div>
+   471→              <div className="rounded-xl bg-white/15 backdrop-blur-sm p-2.5">
+   472→                <p className="text-[10px] uppercase tracking-wide text-white/70">Health</p>
+   473→                <p className="text-sm font-bold">{customer.healthScore}/100</p>
+   474→              </div>
+   475→              <div className="rounded-xl bg-white/15 backdrop-blur-sm p-2.5">
+   476→                <p className="text-[10px] uppercase tracking-wide text-white/70">Revenue</p>
+   477→                <p className="text-sm font-bold">{customer.annualRevenue ? formatCurrency(customer.annualRevenue, "INR", true) : "—"}</p>
+   478→              </div>
+   479→            </div>
+   480→          </div>
+   481→
+   482→          {/* Body */}
+   483→          <div className="space-y-6 p-6">
+   484→            {/* Health bar */}
+   485→            <div className="space-y-2">
+   486→              <div className="flex items-center justify-between">
+   487→                <h3 className="text-sm font-semibold flex items-center gap-1.5">
+   488→                  <HeartPulse className="h-4 w-4 text-primary" /> Customer Health
+   489→                </h3>
+   490→                <StatusBadge tone={healthTone(customer.healthScore)} size="sm">
+   491→                  {customer.healthScore >= 75 ? "Healthy" : customer.healthScore >= 50 ? "At Risk" : "Critical"}
+   492→                </StatusBadge>
+   493→              </div>
+   494→              <Progress
+   495→                value={customer.healthScore}
+   496→                className={cn("h-2", healthProgressClass(customer.healthScore))}
+   497→              />
+   498→            </div>
+   499→
+   500→            {/* Contact info */}
+   501→            <div className="space-y-3">
+   502→              <h3 className="text-sm font-semibold">Contact Information</h3>
+   503→              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+   504→                <InfoRow icon={Mail} label="Email" value={customer.email} />
+   505→                <InfoRow icon={Phone} label="Phone" value={customer.phone} />
+   506→                <InfoRow icon={Globe} label="Website" value={customer.website} />
+   507→                <InfoRow icon={MapPin} label="Location" value={[customer.city, customer.country].filter(Boolean).join(", ") || null} />
+   508→                <InfoRow icon={Users} label="Employees" value={customer.employees ? customer.employees.toLocaleString() : null} />
+   509→                <InfoRow icon={DollarSign} label="Annual Revenue" value={customer.annualRevenue ? formatCurrency(customer.annualRevenue) : null} />
+   510→              </div>
+   511→            </div>
+   512→
+   513→            {/* Addresses */}
+   514→            {(customer.billingAddress || customer.shippingAddress) && (
+   515→              <div className="space-y-3">
+   516→                <h3 className="text-sm font-semibold">Addresses</h3>
+   517→                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
+   518→                  <InfoRow icon={MapPin} label="Billing" value={customer.billingAddress} />
+   519→                  <InfoRow icon={MapPin} label="Shipping" value={customer.shippingAddress} />
+   520→                </div>
+   521→              </div>
+   522→            )}
+   523→
+   524→            {/* Tags */}
+   525→            {tags.length > 0 && (
+   526→              <div className="space-y-2">
+   527→                <h3 className="text-sm font-semibold flex items-center gap-1.5">
+   528→                  <Tag className="h-4 w-4 text-primary" /> Tags
+   529→                </h3>
+   530→                <div className="flex flex-wrap gap-1.5">
+   531→                  {tags.map((t) => (
+   532→                    <Badge key={t} variant="secondary" className="text-xs">{t}</Badge>
+   533→                  ))}
+   534→                </div>
+   535→              </div>
+   536→            )}
+   537→
+   538→            {/* Notes */}
+   539→            {customer.notes && (
+   540→              <div className="space-y-2">
+   541→                <h3 className="text-sm font-semibold flex items-center gap-1.5">
+   542→                  <FileText className="h-4 w-4 text-primary" /> Notes
+   543→                </h3>
+   544→                <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-sm text-muted-foreground whitespace-pre-wrap">
+   545→                  {customer.notes}
+   546→                </div>
+   547→              </div>
+   548→            )}
+   549→
+   550→            {/* Meta */}
+   551→            <Separator />
+   552→            <div className="grid grid-cols-2 gap-3 text-xs text-muted-foreground">
+   553→              <div className="flex items-center gap-1.5">
+   554→                <Calendar className="h-3.5 w-3.5" />
+   555→                <span>Customer since {formatDate(customer.createdAt)}</span>
+   556→              </div>
+   557→              <div className="flex items-center gap-1.5">
+   558→                <Star className="h-3.5 w-3.5" />
+   559→                <span>{customer.ownerId ? `Owner: ${customer.ownerId}` : "Unassigned"}</span>
+   560→              </div>
+   561→            </div>
+   562→
+   563→            {/* Counts */}
+   564→            {customer._count && (
+   565→              <div className="grid grid-cols-3 gap-2">
+   566→                <div className="rounded-lg border border-border/60 p-3 text-center">
+   567→                  <p className="text-lg font-bold tabular-nums">{customer._count.contacts}</p>
+   568→                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Contacts</p>
+   569→                </div>
+   570→                <div className="rounded-lg border border-border/60 p-3 text-center">
+   571→                  <p className="text-lg font-bold tabular-nums">{customer._count.opportunities}</p>
+   572→                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Deals</p>
+   573→                </div>
+   574→                <div className="rounded-lg border border-border/60 p-3 text-center">
+   575→                  <p className="text-lg font-bold tabular-nums">{customer._count.tickets}</p>
+   576→                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Tickets</p>
+   577→                </div>
+   578→              </div>
+   579→            )}
+   580→
+   581→            {/* Actions */}
+   582→            <div className="flex flex-col gap-2 pt-2">
+   583→              <div className="flex gap-2">
+   584→                {customer.email && (
+   585→                  <Button variant="outline" size="sm" className="flex-1 gap-1.5" asChild>
+   586→                    <a href={`mailto:${customer.email}`}><Mail className="h-3.5 w-3.5" /> Email</a>
+   587→                  </Button>
+   588→                )}
+   589→                {customer.phone && (
+   590→                  <Button variant="outline" size="sm" className="flex-1 gap-1.5" asChild>
+   591→                    <a href={`tel:${customer.phone}`}><Phone className="h-3.5 w-3.5" /> Call</a>
+   592→                  </Button>
+   593→                )}
+   594→              </div>
+   595→              <Button
+   596→                variant="outline"
+   597→                size="sm"
+   598→                className="gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+   599→                onClick={() => {
+   600→                  onDelete(customer.id)
+   601→                  onOpenChange(false)
+   602→                }}
+   603→              >
+   604→                <Trash2 className="h-3.5 w-3.5" /> Delete Customer
+   605→              </Button>
+   606→            </div>
+   607→          </div>
+   608→        </ScrollArea>
+   609→      </SheetContent>
+   610→    </Sheet>
+   611→  )
+   612→}
+   613→
+   614→function InfoRow({
+   615→  icon: Icon, label, value,
+   616→}: {
+   617→  icon: typeof Mail
+   618→  label: string
+   619→  value: string | null
+   620→}) {
+   621→  return (
+   622→    <div className="flex items-start gap-2.5 rounded-lg border border-border/40 p-2.5">
+   623→      <Icon className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
+   624→      <div className="min-w-0">
+   625→        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+   626→        <p className="text-sm font-medium truncate">{value || "—"}</p>
+   627→      </div>
+   628→    </div>
+   629→  )
+   630→}
+   631→
+   632→function statusDot(status: string) {
+   633→  switch (status) {
+   634→    case "Active": return "bg-emerald-400"
+   635→    case "Prospect": return "bg-sky-400"
+   636→    case "Inactive": return "bg-amber-400"
+   637→    case "Churned": return "bg-rose-400"
+   638→    default: return "bg-muted-foreground"
+   639→  }
+   640→}
+   641→
+   642→// ============================================================
+   643→// Create Customer Dialog
+   644→// ============================================================
+   645→function CreateCustomerDialog({
+   646→  open, onOpenChange, onCreated,
+   647→}: {
+   648→  open: boolean
+   649→  onOpenChange: (o: boolean) => void
+   650→  onCreated: () => void
+   651→}) {
+   652→  const [saving, setSaving] = React.useState(false)
+   653→  const [form, setForm] = React.useState({
+   654→    name: "", type: "Company", email: "", phone: "", website: "",
+   655→    industry: "", employees: "", annualRevenue: "", segment: "SMB",
+   656→    country: "", city: "", status: "Active", notes: "",
+   657→  })
+   658→
+   659→  const submit = async () => {
+   660→    if (!form.name) {
+   661→      toast.error("Customer name is required")
+   662→      return
+   663→    }
+   664→    setSaving(true)
+   665→    try {
+   666→      const res = await fetch("/api/customers", {
+   667→        method: "POST",
+   668→        headers: { "Content-Type": "application/json" },
+   669→        body: JSON.stringify({
+   670→          ...form,
+   671→          employees: form.employees ? Number(form.employees) : null,
+   672→          annualRevenue: form.annualRevenue ? Number(form.annualRevenue) : null,
+   673→          healthScore: Math.floor(Math.random() * 35) + 55,
+   674→          lifetimeValue: Math.floor(Math.random() * 50000) + 5000,
+   675→          ownerId: OWNERS[Math.floor(Math.random() * OWNERS.length)],
+   676→        }),
+   677→      })
+   678→      if (!res.ok) throw new Error()
+   679→      toast.success("Customer created successfully")
+   680→      setForm({
+   681→        name: "", type: "Company", email: "", phone: "", website: "",
+   682→        industry: "", employees: "", annualRevenue: "", segment: "SMB",
+   683→        country: "", city: "", status: "Active", notes: "",
+   684→      })
+   685→      onOpenChange(false)
+   686→      onCreated()
+   687→    } catch {
+   688→      toast.error("Failed to create customer")
+   689→    } finally {
+   690→      setSaving(false)
+   691→    }
+   692→  }
+   693→
+   694→  return (
+   695→    <Dialog open={open} onOpenChange={onOpenChange}>
+   696→      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+   697→        <DialogHeader>
+   698→          <DialogTitle>Create New Customer</DialogTitle>
+   699→          <DialogDescription>Add a new customer or company to your CRM</DialogDescription>
+   700→        </DialogHeader>
+   701→        <div className="grid gap-3 py-2">
+   702→          <div className="space-y-1.5">
+   703→            <Label className="text-xs">Name *</Label>
+   704→            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Acme Corporation" />
+   705→          </div>
+   706→          <div className="grid grid-cols-2 gap-3">
+   707→            <div className="space-y-1.5">
+   708→              <Label className="text-xs">Type</Label>
+   709→              <Select value={form.type} onValueChange={(v) => setForm({ ...form, type: v })}>
+   710→                <SelectTrigger><SelectValue /></SelectTrigger>
+   711→                <SelectContent>{TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}</SelectContent>
+   712→              </Select>
+   713→            </div>
+   714→            <div className="space-y-1.5">
+   715→              <Label className="text-xs">Industry</Label>
+   716→              <Select value={form.industry} onValueChange={(v) => setForm({ ...form, industry: v })}>
+   717→                <SelectTrigger><SelectValue placeholder="Select industry" /></SelectTrigger>
+   718→                <SelectContent>
+   719→                  {INDUSTRIES.map((i) => <SelectItem key={i} value={i}>{i}</SelectItem>)}
+   720→                </SelectContent>
+   721→              </Select>
+   722→            </div>
+   723→          </div>
+   724→          <div className="grid grid-cols-2 gap-3">
+   725→            <div className="space-y-1.5"><Label className="text-xs">Email</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="info@acme.com" /></div>
+   726→            <div className="space-y-1.5"><Label className="text-xs">Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1 555-0100" /></div>
+   727→          </div>
+   728→          <div className="space-y-1.5"><Label className="text-xs">Website</Label><Input value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} placeholder="https://acme.com" /></div>
+   729→          <div className="grid grid-cols-2 gap-3">
+   730→            <div className="space-y-1.5"><Label className="text-xs">Employees</Label><Input type="number" value={form.employees} onChange={(e) => setForm({ ...form, employees: e.target.value })} placeholder="250" /></div>
+   731→            <div className="space-y-1.5"><Label className="text-xs">Annual Revenue ($)</Label><Input type="number" value={form.annualRevenue} onChange={(e) => setForm({ ...form, annualRevenue: e.target.value })} placeholder="5000000" /></div>
+   732→          </div>
+   733→          <div className="grid grid-cols-2 gap-3">
+   734→            <div className="space-y-1.5">
+   735→              <Label className="text-xs">Segment</Label>
+   736→              <Select value={form.segment} onValueChange={(v) => setForm({ ...form, segment: v })}>
+   737→                <SelectTrigger><SelectValue /></SelectTrigger>
+   738→                <SelectContent>{SEGMENTS.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+   739→              </Select>
+   740→            </div>
+   741→            <div className="space-y-1.5">
+   742→              <Label className="text-xs">Status</Label>
+   743→              <Select value={form.status} onValueChange={(v) => setForm({ ...form, status: v })}>
+   744→                <SelectTrigger><SelectValue /></SelectTrigger>
+   745→                <SelectContent>{STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+   746→              </Select>
+   747→            </div>
+   748→          </div>
+   749→          <div className="grid grid-cols-2 gap-3">
+   750→            <div className="space-y-1.5"><Label className="text-xs">Country</Label><Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder="United States" /></div>
+   751→            <div className="space-y-1.5"><Label className="text-xs">City</Label><Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="San Francisco" /></div>
+   752→          </div>
+   753→          <div className="space-y-1.5"><Label className="text-xs">Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Notes about this customer…" rows={2} /></div>
+   754→        </div>
+   755→        <DialogFooter>
+   756→          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+   757→          <Button onClick={submit} disabled={saving} className="gradient-brand text-white">
+   758→            {saving ? "Creating…" : "Create Customer"}
+   759→          </Button>
+   760→        </DialogFooter>
+   761→      </DialogContent>
+   762→    </Dialog>
+   763→  )
+   764→}
+   765→

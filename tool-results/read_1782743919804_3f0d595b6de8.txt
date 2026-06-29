@@ -1,0 +1,736 @@
+     1→"use client"
+     2→
+     3→import * as React from "react"
+     4→import {
+     5→  Users, Plus, MoreHorizontal, Mail, Phone, Eye, Trash2, Star, Building2,
+     6→  Linkedin, MessageSquare, Edit, Download, Pencil, Clock, CheckCircle2,
+     7→  FileText, Calendar, ArrowUpRight,
+     8→} from "lucide-react"
+     9→import { motion } from "framer-motion"
+    10→import { toast } from "sonner"
+    11→import { Card, CardContent } from "@/components/ui/card"
+    12→import { Button } from "@/components/ui/button"
+    13→import { Badge } from "@/components/ui/badge"
+    14→import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+    15→import { Input } from "@/components/ui/input"
+    16→import { Label } from "@/components/ui/label"
+    17→import { Checkbox } from "@/components/ui/checkbox"
+    18→import {
+    19→  Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
+    20→} from "@/components/ui/dialog"
+    21→import {
+    22→  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+    23→  DropdownMenuTrigger, DropdownMenuSeparator,
+    24→} from "@/components/ui/dropdown-menu"
+    25→import {
+    26→  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+    27→} from "@/components/ui/select"
+    28→import { Textarea } from "@/components/ui/textarea"
+    29→import { ModuleContainer } from "@/components/crm/module-container"
+    30→import { PageHeader } from "@/components/ui/page-header"
+    31→import { DataTable, type Column } from "@/components/crm/data-table"
+    32→import { StatCard } from "@/components/ui/stat-card"
+    33→import { StatusBadge } from "@/components/ui/status-badge"
+    34→import { Skeleton } from "@/components/ui/skeleton"
+    35→import { formatRelative, formatDateTime, initials, colorFromString } from "@/lib/format"
+    36→import { cn } from "@/lib/utils"
+    37→
+    38→// ---- Types ----
+    39→interface Contact {
+    40→  id: string
+    41→  firstName: string
+    42→  lastName: string
+    43→  email: string
+    44→  phone: string | null
+    45→  mobile: string | null
+    46→  title: string | null
+    47→  department: string | null
+    48→  customerId: string | null
+    49→  customer?: { id: string; name: string; industry: string | null } | null
+    50→  isPrimary: boolean
+    51→  linkedin: string | null
+    52→  notes: string | null
+    53→  createdAt: string
+    54→}
+    55→
+    56→interface SimpleCustomer {
+    57→  id: string
+    58→  name: string
+    59→  industry: string | null
+    60→}
+    61→
+    62→const DEPARTMENTS = ["Sales", "Marketing", "Engineering", "Finance", "Operations", "HR", "Legal", "Product", "Support", "Executive"]
+    63→
+    64→interface ContactFormState {
+    65→  firstName: string
+    66→  lastName: string
+    67→  email: string
+    68→  phone: string
+    69→  mobile: string
+    70→  title: string
+    71→  department: string
+    72→  customerId: string
+    73→  isPrimary: boolean
+    74→  linkedin: string
+    75→  notes: string
+    76→}
+    77→
+    78→const EMPTY_FORM: ContactFormState = {
+    79→  firstName: "", lastName: "", email: "", phone: "", mobile: "",
+    80→  title: "", department: "", customerId: "", isPrimary: false,
+    81→  linkedin: "", notes: "",
+    82→}
+    83→
+    84→function contactToForm(c: Contact): ContactFormState {
+    85→  return {
+    86→    firstName: c.firstName,
+    87→    lastName: c.lastName,
+    88→    email: c.email,
+    89→    phone: c.phone || "",
+    90→    mobile: c.mobile || "",
+    91→    title: c.title || "",
+    92→    department: c.department || "",
+    93→    customerId: c.customerId || "",
+    94→    isPrimary: c.isPrimary,
+    95→    linkedin: c.linkedin || "",
+    96→    notes: c.notes || "",
+    97→  }
+    98→}
+    99→
+   100→// ============================================================
+   101→// Main Module
+   102→// ============================================================
+   103→export function ContactsModule() {
+   104→  const [contacts, setContacts] = React.useState<Contact[]>([])
+   105→  const [customers, setCustomers] = React.useState<SimpleCustomer[]>([])
+   106→  const [loading, setLoading] = React.useState(true)
+   107→  const [createOpen, setCreateOpen] = React.useState(false)
+   108→  const [viewContact, setViewContact] = React.useState<Contact | null>(null)
+   109→  const [editing, setEditing] = React.useState<Contact | null>(null)
+   110→
+   111→  const load = React.useCallback(async () => {
+   112→    setLoading(true)
+   113→    try {
+   114→      const [cRes, custRes] = await Promise.all([
+   115→        fetch("/api/contacts"),
+   116→        fetch("/api/customers?light=1"),
+   117→      ])
+   118→      if (cRes.ok) setContacts(await cRes.json())
+   119→      if (custRes.ok) {
+   120→        const cs = await custRes.json()
+   121→        setCustomers(cs.map((c: { id: string; name: string }) => ({ id: c.id, name: c.name, industry: null })))
+   122→      }
+   123→    } catch {
+   124→      toast.error("Failed to load contacts")
+   125→    } finally {
+   126→      setLoading(false)
+   127→    }
+   128→  }, [])
+   129→
+   130→  React.useEffect(() => { load() }, [load])
+   131→
+   132→  // Stats
+   133→  const primaryCount = contacts.filter((c) => c.isPrimary).length
+   134→  const withCompanyCount = contacts.filter((c) => c.customerId).length
+   135→  const customerName = (id: string | null) => customers.find((c) => c.id === id)?.name
+   136→
+   137→  const deleteContact = async (id: string) => {
+   138→    const prev = contacts
+   139→    setContacts((cs) => cs.filter((c) => c.id !== id))
+   140→    try {
+   141→      await fetch(`/api/contacts/${id}`, { method: "DELETE" })
+   142→      toast.success("Contact deleted")
+   143→    } catch {
+   144→      setContacts(prev)
+   145→      toast.error("Failed to delete contact")
+   146→    }
+   147→  }
+   148→
+   149→  const handleEdit = (contact: Contact) => {
+   150→    setViewContact(null)
+   151→    setEditing(contact)
+   152→  }
+   153→
+   154→  const exportCsv = () => {
+   155→    if (contacts.length === 0) {
+   156→      toast.error("No contacts to export")
+   157→      return
+   158→    }
+   159→    const headers = ["First Name", "Last Name", "Email", "Phone", "Mobile", "Title", "Department", "Company", "LinkedIn", "Primary", "Notes", "Created At"]
+   160→    const rows = contacts.map((c) => [
+   161→      c.firstName,
+   162→      c.lastName,
+   163→      c.email,
+   164→      c.phone || "",
+   165→      c.mobile || "",
+   166→      c.title || "",
+   167→      c.department || "",
+   168→      c.customer?.name || customerName(c.customerId) || "",
+   169→      c.linkedin || "",
+   170→      c.isPrimary ? "Yes" : "No",
+   171→      (c.notes || "").replace(/[\r\n]+/g, " "),
+   172→      formatDateTime(c.createdAt),
+   173→    ])
+   174→    const csv = [headers, ...rows]
+   175→      .map((row) => row.map((cell) => {
+   176→        const v = String(cell ?? "")
+   177→        if (v.includes(",") || v.includes('"') || v.includes("\n")) {
+   178→          return `"${v.replace(/"/g, '""')}"`
+   179→        }
+   180→        return v
+   181→      }).join(","))
+   182→      .join("\n")
+   183→    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+   184→    const url = URL.createObjectURL(blob)
+   185→    const link = document.createElement("a")
+   186→    link.href = url
+   187→    link.download = `contacts-${new Date().toISOString().slice(0, 10)}.csv`
+   188→    document.body.appendChild(link)
+   189→    link.click()
+   190→    document.body.removeChild(link)
+   191→    URL.revokeObjectURL(url)
+   192→    toast.success(`Exported ${contacts.length} contacts to CSV`)
+   193→  }
+   194→
+   195→  const columns: Column<Contact>[] = [
+   196→    {
+   197→      key: "name", header: "Contact", sortable: true, sortValue: (r) => `${r.firstName} ${r.lastName}`,
+   198→      cell: (r) => (
+   199→        <div className="flex items-center gap-2.5 min-w-0">
+   200→          <div className="relative shrink-0">
+   201→            <Avatar className="h-9 w-9">
+   202→              <AvatarFallback className={cn("text-xs font-semibold", colorFromString(`${r.firstName} ${r.lastName}`))}>
+   203→                {initials(`${r.firstName} ${r.lastName}`)}
+   204→              </AvatarFallback>
+   205→            </Avatar>
+   206→            {r.isPrimary && (
+   207→              <span className="absolute -bottom-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-amber-400 text-white ring-2 ring-background">
+   208→                <Star className="h-2 w-2 fill-current" />
+   209→              </span>
+   210→            )}
+   211→          </div>
+   212→          <div className="min-w-0">
+   213→            <p className="text-sm font-medium truncate">
+   214→              {r.firstName} {r.lastName}
+   215→            </p>
+   216→            <p className="text-xs text-muted-foreground truncate">{r.email}</p>
+   217→          </div>
+   218→        </div>
+   219→      ),
+   220→    },
+   221→    {
+   222→      key: "customer", header: "Company", sortable: true, sortValue: (r) => r.customer?.name || "",
+   223→      cell: (r) =>
+   224→        r.customer ? (
+   225→          <div className="flex items-center gap-1.5 min-w-0">
+   226→            <Building2 className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+   227→            <div className="min-w-0">
+   228→              <p className="text-sm font-medium truncate">{r.customer.name}</p>
+   229→              <p className="text-[10px] text-muted-foreground truncate">{r.customer.industry || "—"}</p>
+   230→            </div>
+   231→          </div>
+   232→        ) : (
+   233→          <span className="text-xs text-muted-foreground italic">No company</span>
+   234→        ),
+   235→    },
+   236→    { key: "title", header: "Title", sortable: true, sortValue: (r) => r.title || "", cell: (r) => <span className="text-sm">{r.title || "—"}</span> },
+   237→    { key: "department", header: "Department", cell: (r) => r.department ? <Badge variant="outline" className="text-[10px]">{r.department}</Badge> : <span className="text-xs text-muted-foreground">—</span> },
+   238→    {
+   239→      key: "phone", header: "Phone",
+   240→      cell: (r) => (
+   241→        <div className="text-xs">
+   242→          {r.phone ? <p className="font-medium tabular-nums">{r.phone}</p> : <p className="text-muted-foreground">—</p>}
+   243→          {r.mobile && <p className="text-muted-foreground tabular-nums">{r.mobile}</p>}
+   244→        </div>
+   245→      ),
+   246→    },
+   247→    {
+   248→      key: "isPrimary", header: "Primary", sortable: true, sortValue: (r) => (r.isPrimary ? 1 : 0),
+   249→      cell: (r) =>
+   250→        r.isPrimary ? (
+   251→          <StatusBadge tone="warning" size="sm"><Star className="h-2.5 w-2.5 fill-current" />Primary</StatusBadge>
+   252→        ) : (
+   253→          <span className="text-xs text-muted-foreground">—</span>
+   254→        ),
+   255→    },
+   256→  ]
+   257→
+   258→  return (
+   259→    <ModuleContainer>
+   260→      <PageHeader
+   261→        title="Contacts"
+   262→        description="Manage the people you do business with"
+   263→        icon={Users}
+   264→        actions={
+   265→          <div className="flex items-center gap-2">
+   266→            <Button size="sm" variant="outline" onClick={exportCsv} className="gap-1.5">
+   267→              <Download className="h-4 w-4" /> Export
+   268→            </Button>
+   269→            <Button size="sm" className="gradient-brand text-white shadow-brand gap-1.5" onClick={() => setCreateOpen(true)}>
+   270→              <Plus className="h-4 w-4" /> New Contact
+   271→            </Button>
+   272→          </div>
+   273→        }
+   274→      />
+   275→
+   276→      {/* Stat cards */}
+   277→      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+   278→        <StatCard title="Total Contacts" value={contacts.length} icon={Users} subtitle={`${primaryCount} primary`} gradient="brand" delay={0} />
+   279→        <StatCard title="Primary Contacts" value={primaryCount} icon={Star} subtitle="Key decision makers" gradient="amber" delay={0.05} />
+   280→        <StatCard title="Linked to Company" value={withCompanyCount} icon={Building2} subtitle={`${contacts.length - withCompanyCount} unlinked`} gradient="teal" delay={0.1} />
+   281→        <StatCard title="With LinkedIn" value={contacts.filter((c) => c.linkedin).length} icon={Linkedin} subtitle="Social profiles" gradient="violet" delay={0.15} />
+   282→      </div>
+   283→
+   284→      {loading ? (
+   285→        <Card>
+   286→          <CardContent className="p-0">
+   287→            <div className="space-y-2 p-3">
+   288→              {Array.from({ length: 8 }).map((_, i) => (
+   289→                <Skeleton key={i} className="h-10 w-full rounded-md" />
+   290→              ))}
+   291→            </div>
+   292→          </CardContent>
+   293→        </Card>
+   294→      ) : (
+   295→        <DataTable
+   296→          columns={columns}
+   297→          data={contacts}
+   298→          searchKeys={["firstName", "lastName", "email", "title"]}
+   299→          searchPlaceholder="Search contacts by name, email, title…"
+   300→          pageSize={12}
+   301→          loading={loading}
+   302→          emptyTitle="No contacts yet"
+   303→          emptyDescription="Create your first contact to start building relationships."
+   304→          rowActions={(contact) => (
+   305→            <DropdownMenu>
+   306→              <DropdownMenuTrigger asChild>
+   307→                <Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button>
+   308→              </DropdownMenuTrigger>
+   309→              <DropdownMenuContent align="end" className="w-44">
+   310→                <DropdownMenuItem onClick={() => setEditing(contact)}>
+   311→                  <Edit className="h-3.5 w-3.5 mr-2" /> Edit
+   312→                </DropdownMenuItem>
+   313→                <DropdownMenuItem onClick={() => setViewContact(contact)}>
+   314→                  <Eye className="h-3.5 w-3.5 mr-2" /> View details
+   315→                </DropdownMenuItem>
+   316→                <DropdownMenuItem onClick={() => window.location.href = `mailto:${contact.email}`}>
+   317→                  <Mail className="h-3.5 w-3.5 mr-2" /> Send email
+   318→                </DropdownMenuItem>
+   319→                {contact.phone && (
+   320→                  <DropdownMenuItem onClick={() => window.location.href = `tel:${contact.phone}`}>
+   321→                    <Phone className="h-3.5 w-3.5 mr-2" /> Call
+   322→                  </DropdownMenuItem>
+   323→                )}
+   324→                <DropdownMenuItem onClick={() => contact.linkedin && window.open(contact.linkedin, "_blank")}>
+   325→                  <Linkedin className="h-3.5 w-3.5 mr-2" /> LinkedIn
+   326→                </DropdownMenuItem>
+   327→                <DropdownMenuSeparator />
+   328→                <DropdownMenuItem className="text-rose-600" onClick={() => deleteContact(contact.id)}>
+   329→                  <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
+   330→                </DropdownMenuItem>
+   331→              </DropdownMenuContent>
+   332→            </DropdownMenu>
+   333→          )}
+   334→        />
+   335→      )}
+   336→
+   337→      {/* View dialog */}
+   338→      <ContactViewDialog
+   339→        contact={viewContact}
+   340→        open={!!viewContact}
+   341→        onOpenChange={(o) => !o && setViewContact(null)}
+   342→        customerName={viewContact ? customerName(viewContact.customerId) : undefined}
+   343→        onEdit={handleEdit}
+   344→        onDelete={(id) => { setViewContact(null); deleteContact(id) }}
+   345→      />
+   346→
+   347→      {/* Create dialog */}
+   348→      <ContactFormDialog
+   349→        open={createOpen}
+   350→        onOpenChange={setCreateOpen}
+   351→        onSaved={load}
+   352→        customers={customers}
+   353→      />
+   354→
+   355→      {/* Edit dialog */}
+   356→      <ContactFormDialog
+   357→        open={!!editing}
+   358→        onOpenChange={(o) => !o && setEditing(null)}
+   359→        onSaved={load}
+   360→        customers={customers}
+   361→        contact={editing}
+   362→      />
+   363→    </ModuleContainer>
+   364→  )
+   365→}
+   366→
+   367→// ============================================================
+   368→// Contact View Dialog (Enhanced with actions + activity timeline)
+   369→// ============================================================
+   370→function ContactViewDialog({
+   371→  contact, open, onOpenChange, customerName, onEdit, onDelete,
+   372→}: {
+   373→  contact: Contact | null
+   374→  open: boolean
+   375→  onOpenChange: (o: boolean) => void
+   376→  customerName?: string
+   377→  onEdit: (c: Contact) => void
+   378→  onDelete: (id: string) => void
+   379→}) {
+   380→  if (!contact) return null
+   381→  return (
+   382→    <Dialog open={open} onOpenChange={onOpenChange}>
+   383→      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto p-0">
+   384→        <DialogHeader className="sr-only">
+   385→          <DialogTitle>{contact.firstName} {contact.lastName}</DialogTitle>
+   386→          <DialogDescription>Contact details</DialogDescription>
+   387→        </DialogHeader>
+   388→
+   389→        {/* Hero */}
+   390→        <div className="relative overflow-hidden gradient-brand p-5 text-white">
+   391→          <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.25),transparent_55%)]" />
+   392→          <div className="relative flex items-center gap-4">
+   393→            <div className="relative">
+   394→              <Avatar className="h-16 w-16 border-2 border-white/30">
+   395→                <AvatarFallback className="bg-white/20 text-white text-lg font-bold backdrop-blur-sm">
+   396→                  {initials(`${contact.firstName} ${contact.lastName}`)}
+   397→                </AvatarFallback>
+   398→              </Avatar>
+   399→              {contact.isPrimary && (
+   400→                <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-amber-400 text-white ring-2 ring-white">
+   401→                  <Star className="h-3 w-3 fill-current" />
+   402→                </span>
+   403→              )}
+   404→            </div>
+   405→            <div className="min-w-0 flex-1">
+   406→              <h2 className="text-lg font-bold truncate">{contact.firstName} {contact.lastName}</h2>
+   407→              <p className="text-sm text-white/80 truncate">{contact.title || "—"}</p>
+   408→              {customerName && (
+   409→                <p className="text-xs text-white/70 flex items-center gap-1 mt-0.5">
+   410→                  <Building2 className="h-3 w-3" /> {customerName}
+   411→                </p>
+   412→              )}
+   413→            </div>
+   414→          </div>
+   415→
+   416→          {/* Quick action buttons */}
+   417→          <div className="relative mt-4 flex items-center gap-2">
+   418→            <Button
+   419→              size="sm"
+   420→              variant="secondary"
+   421→              className="bg-white/20 text-white hover:bg-white/30 backdrop-blur-sm border-0 gap-1.5"
+   422→              onClick={() => onEdit(contact)}
+   423→            >
+   424→              <Pencil className="h-3.5 w-3.5" /> Edit
+   425→            </Button>
+   426→            <Button
+   427→              size="sm"
+   428→              variant="secondary"
+   429→              className="bg-white/20 text-white hover:bg-white/30 backdrop-blur-sm border-0 gap-1.5"
+   430→              onClick={() => window.location.href = `mailto:${contact.email}`}
+   431→            >
+   432→              <Mail className="h-3.5 w-3.5" /> Email
+   433→            </Button>
+   434→            <Button
+   435→              size="sm"
+   436→              variant="secondary"
+   437→              className="bg-white/20 text-white hover:bg-white/30 backdrop-blur-sm border-0 gap-1.5"
+   438→              onClick={() => contact.phone && (window.location.href = `tel:${contact.phone}`)}
+   439→              disabled={!contact.phone}
+   440→            >
+   441→              <Phone className="h-3.5 w-3.5" /> Call
+   442→            </Button>
+   443→            <Button
+   444→              size="sm"
+   445→              variant="secondary"
+   446→              className="bg-white/20 text-rose-100 hover:bg-rose-500/40 backdrop-blur-sm border-0 gap-1.5 ml-auto"
+   447→              onClick={() => onDelete(contact.id)}
+   448→            >
+   449→              <Trash2 className="h-3.5 w-3.5" /> Delete
+   450→            </Button>
+   451→          </div>
+   452→        </div>
+   453→
+   454→        {/* Body */}
+   455→        <div className="space-y-4 p-5 pt-4">
+   456→          {/* Personal info + badges */}
+   457→          <div className="flex flex-wrap items-center gap-2">
+   458→            {contact.department && <Badge variant="secondary" className="text-xs">{contact.department}</Badge>}
+   459→            {contact.isPrimary && <StatusBadge tone="warning" size="sm"><Star className="h-2.5 w-2.5 fill-current" />Primary</StatusBadge>}
+   460→            <span className="text-[10px] text-muted-foreground ml-auto">Added {formatRelative(contact.createdAt)}</span>
+   461→          </div>
+   462→
+   463→          {/* Contact details */}
+   464→          <div className="space-y-1.5">
+   465→            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Contact Details</p>
+   466→            <div className="grid grid-cols-1 gap-2">
+   467→              <ContactInfoRow icon={Mail} label="Email" value={contact.email} href={`mailto:${contact.email}`} />
+   468→              <ContactInfoRow icon={Phone} label="Phone" value={contact.phone} href={contact.phone ? `tel:${contact.phone}` : undefined} />
+   469→              <ContactInfoRow icon={MessageSquare} label="Mobile" value={contact.mobile} href={contact.mobile ? `tel:${contact.mobile}` : undefined} />
+   470→            </div>
+   471→          </div>
+   472→
+   473→          {/* Professional info */}
+   474→          <div className="space-y-1.5">
+   475→            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Professional</p>
+   476→            <div className="grid grid-cols-2 gap-2">
+   477→              <div className="rounded-lg border border-border/50 p-2.5">
+   478→                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Title</p>
+   479→                <p className="text-sm font-medium truncate">{contact.title || "—"}</p>
+   480→              </div>
+   481→              <div className="rounded-lg border border-border/50 p-2.5">
+   482→                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Department</p>
+   483→                <p className="text-sm font-medium truncate">{contact.department || "—"}</p>
+   484→              </div>
+   485→            </div>
+   486→          </div>
+   487→
+   488→          {/* Social + association */}
+   489→          <div className="space-y-1.5">
+   490→            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Social & Association</p>
+   491→            <div className="grid grid-cols-1 gap-2">
+   492→              {contact.linkedin && (
+   493→                <ContactInfoRow icon={Linkedin} label="LinkedIn" value={contact.linkedin} href={contact.linkedin} />
+   494→              )}
+   495→              <ContactInfoRow icon={Building2} label="Company" value={customerName || null} />
+   496→            </div>
+   497→          </div>
+   498→
+   499→          {/* Notes */}
+   500→          {contact.notes && (
+   501→            <div className="space-y-1.5">
+   502→              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notes</p>
+   503→              <div className="rounded-lg border border-border/60 bg-muted/30 p-3 text-sm text-muted-foreground whitespace-pre-wrap">
+   504→                {contact.notes}
+   505→              </div>
+   506→            </div>
+   507→          )}
+   508→
+   509→          {/* Activity timeline (mock) */}
+   510→          <ActivityTimeline contact={contact} />
+   511→        </div>
+   512→      </DialogContent>
+   513→    </Dialog>
+   514→  )
+   515→}
+   516→
+   517→function ActivityTimeline({ contact }: { contact: Contact }) {
+   518→  // Derive a small, deterministic mock timeline from the contact record
+   519→  const created = new Date(contact.createdAt)
+   520→  const timeline = [
+   521→    {
+   522→      icon: CheckCircle2,
+   523→      tone: "text-emerald-600 bg-emerald-500/10",
+   524→      title: "Contact created",
+   525→      desc: `Added to address book${contact.customer ? ` and linked to ${contact.customer.name}` : ""}.`,
+   526→      when: formatRelative(contact.createdAt),
+   527→    },
+   528→    {
+   529→      icon: Mail,
+   530→      tone: "text-primary bg-primary/10",
+   531→      title: "Intro email sent",
+   532→      desc: `Sent an introductory email to ${contact.email}.`,
+   533→      when: formatRelative(new Date(created.getTime() + 1000 * 60 * 60 * 24 * 2).toISOString()),
+   534→    },
+   535→    {
+   536→      icon: Phone,
+   537→      tone: "text-amber-600 bg-amber-500/10",
+   538→      title: "Discovery call",
+   539→      desc: contact.phone ? `Logged a 20-minute discovery call on ${contact.phone}.` : "Logged a 20-minute discovery call.",
+   540→      when: formatRelative(new Date(created.getTime() + 1000 * 60 * 60 * 24 * 5).toISOString()),
+   541→    },
+   542→    {
+   543→      icon: FileText,
+   544→      tone: "text-violet-600 bg-violet-500/10",
+   545→      title: "Note added",
+   546→      desc: contact.notes ? "Saved meeting notes and follow-ups." : "Reminder set for follow-up next quarter.",
+   547→      when: formatRelative(new Date(created.getTime() + 1000 * 60 * 60 * 24 * 9).toISOString()),
+   548→    },
+   549→  ]
+   550→  return (
+   551→    <div className="space-y-2">
+   552→      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+   553→        <Clock className="h-3 w-3" /> Recent Activity
+   554→      </p>
+   555→      <div className="relative pl-2">
+   556→        <div className="absolute left-[14px] top-2 bottom-2 w-px bg-border" />
+   557→        <div className="space-y-2.5">
+   558→          {timeline.map((item, i) => (
+   559→            <motion.div
+   560→              key={i}
+   561→              initial={{ opacity: 0, x: -6 }}
+   562→              animate={{ opacity: 1, x: 0 }}
+   563→              transition={{ delay: i * 0.05 }}
+   564→              className="relative flex items-start gap-2.5"
+   565→            >
+   566→              <div className={cn("relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ring-2 ring-background", item.tone)}>
+   567→                <item.icon className="h-3 w-3" />
+   568→              </div>
+   569→              <div className="min-w-0 flex-1 pb-0.5">
+   570→                <div className="flex items-center justify-between gap-2">
+   571→                  <p className="text-xs font-medium truncate">{item.title}</p>
+   572→                  <span className="text-[10px] text-muted-foreground shrink-0">{item.when}</span>
+   573→                </div>
+   574→                <p className="text-[11px] text-muted-foreground line-clamp-2">{item.desc}</p>
+   575→              </div>
+   576→            </motion.div>
+   577→          ))}
+   578→        </div>
+   579→      </div>
+   580→    </div>
+   581→  )
+   582→}
+   583→
+   584→function ContactInfoRow({
+   585→  icon: Icon, label, value, href,
+   586→}: {
+   587→  icon: typeof Mail
+   588→  label: string
+   589→  value: string | null
+   590→  href?: string
+   591→}) {
+   592→  const content = (
+   593→    <div className="flex items-center gap-3 rounded-lg border border-border/50 p-2.5 transition-colors hover:bg-muted/40">
+   594→      <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/10 text-primary shrink-0">
+   595→        <Icon className="h-4 w-4" />
+   596→      </div>
+   597→      <div className="min-w-0 flex-1">
+   598→        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+   599→        <p className="text-sm font-medium truncate">{value || "—"}</p>
+   600→      </div>
+   601→      {href && value && <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />}
+   602→    </div>
+   603→  )
+   604→  if (href && value) {
+   605→    return <a href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">{content}</a>
+   606→  }
+   607→  return content
+   608→}
+   609→
+   610→// ============================================================
+   611→// Contact Form Dialog (Create + Edit)
+   612→// ============================================================
+   613→function ContactFormDialog({
+   614→  open, onOpenChange, onSaved, customers, contact,
+   615→}: {
+   616→  open: boolean
+   617→  onOpenChange: (o: boolean) => void
+   618→  onSaved: () => void
+   619→  customers: SimpleCustomer[]
+   620→  contact?: Contact | null
+   621→}) {
+   622→  const isEdit = !!contact
+   623→  const [saving, setSaving] = React.useState(false)
+   624→  const [form, setForm] = React.useState<ContactFormState>(EMPTY_FORM)
+   625→
+   626→  // Sync form with contact whenever dialog opens / contact changes
+   627→  React.useEffect(() => {
+   628→    if (open) {
+   629→      setForm(contact ? contactToForm(contact) : EMPTY_FORM)
+   630→    }
+   631→  }, [open, contact])
+   632→
+   633→  const submit = async () => {
+   634→    if (!form.firstName || !form.lastName || !form.email) {
+   635→      toast.error("First name, last name, and email are required")
+   636→      return
+   637→    }
+   638→    setSaving(true)
+   639→    try {
+   640→      if (isEdit && contact) {
+   641→        const res = await fetch(`/api/contacts/${contact.id}`, {
+   642→          method: "PATCH",
+   643→          headers: { "Content-Type": "application/json" },
+   644→          body: JSON.stringify(form),
+   645→        })
+   646→        if (!res.ok) throw new Error()
+   647→        toast.success("Contact updated successfully")
+   648→      } else {
+   649→        const res = await fetch("/api/contacts", {
+   650→          method: "POST",
+   651→          headers: { "Content-Type": "application/json" },
+   652→          body: JSON.stringify(form),
+   653→        })
+   654→        if (!res.ok) throw new Error()
+   655→        toast.success("Contact created successfully")
+   656→      }
+   657→      onOpenChange(false)
+   658→      onSaved()
+   659→    } catch {
+   660→      toast.error(isEdit ? "Failed to update contact" : "Failed to create contact")
+   661→    } finally {
+   662→      setSaving(false)
+   663→    }
+   664→  }
+   665→
+   666→  return (
+   667→    <Dialog open={open} onOpenChange={onOpenChange}>
+   668→      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+   669→        <DialogHeader>
+   670→          <DialogTitle className="flex items-center gap-2">
+   671→            {isEdit ? <Edit className="h-4 w-4 text-primary" /> : <Plus className="h-4 w-4 text-primary" />}
+   672→            {isEdit ? "Edit Contact" : "Create New Contact"}
+   673→          </DialogTitle>
+   674→          <DialogDescription>
+   675→            {isEdit ? "Update contact information" : "Add a person to your address book"}
+   676→          </DialogDescription>
+   677→        </DialogHeader>
+   678→        <div className="grid gap-3 py-2">
+   679→          <div className="grid grid-cols-2 gap-3">
+   680→            <div className="space-y-1.5"><Label className="text-xs">First Name *</Label><Input value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder="Jane" /></div>
+   681→            <div className="space-y-1.5"><Label className="text-xs">Last Name *</Label><Input value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} placeholder="Cooper" /></div>
+   682→          </div>
+   683→          <div className="space-y-1.5"><Label className="text-xs">Email *</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="jane@company.com" /></div>
+   684→          <div className="grid grid-cols-2 gap-3">
+   685→            <div className="space-y-1.5"><Label className="text-xs">Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1 555-0100" /></div>
+   686→            <div className="space-y-1.5"><Label className="text-xs">Mobile</Label><Input value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} placeholder="+1 555-0200" /></div>
+   687→          </div>
+   688→          <div className="grid grid-cols-2 gap-3">
+   689→            <div className="space-y-1.5"><Label className="text-xs">Title</Label><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="VP Marketing" /></div>
+   690→            <div className="space-y-1.5">
+   691→              <Label className="text-xs">Department</Label>
+   692→              <Select value={form.department} onValueChange={(v) => setForm({ ...form, department: v })}>
+   693→                <SelectTrigger><SelectValue placeholder="Select department" /></SelectTrigger>
+   694→                <SelectContent>{DEPARTMENTS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}</SelectContent>
+   695→              </Select>
+   696→            </div>
+   697→          </div>
+   698→          <div className="space-y-1.5">
+   699→            <Label className="text-xs">Company</Label>
+   700→            <Select value={form.customerId} onValueChange={(v) => setForm({ ...form, customerId: v })}>
+   701→              <SelectTrigger><SelectValue placeholder="Link to customer (optional)" /></SelectTrigger>
+   702→              <SelectContent>
+   703→                {customers.length === 0 ? (
+   704→                  <SelectItem value="_none" disabled>No customers available</SelectItem>
+   705→                ) : (
+   706→                  customers.slice(0, 50).map((c) => (
+   707→                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+   708→                  ))
+   709→                )}
+   710→              </SelectContent>
+   711→            </Select>
+   712→          </div>
+   713→          <div className="space-y-1.5"><Label className="text-xs">LinkedIn URL</Label><Input value={form.linkedin} onChange={(e) => setForm({ ...form, linkedin: e.target.value })} placeholder="https://linkedin.com/in/…" /></div>
+   714→          <div className="space-y-1.5"><Label className="text-xs">Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Notes about this contact…" rows={2} /></div>
+   715→          <label className="flex items-center gap-2 cursor-pointer rounded-lg border border-border/60 p-3 hover:bg-muted/40 transition-colors">
+   716→            <Checkbox
+   717→              checked={form.isPrimary}
+   718→              onCheckedChange={(v) => setForm({ ...form, isPrimary: v === true })}
+   719→            />
+   720→            <div className="flex items-center gap-1.5">
+   721→              <Star className="h-3.5 w-3.5 text-amber-500" />
+   722→              <span className="text-sm">Mark as primary contact</span>
+   723→            </div>
+   724→          </label>
+   725→        </div>
+   726→        <DialogFooter>
+   727→          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+   728→          <Button onClick={submit} disabled={saving} className="gradient-brand text-white">
+   729→            {saving ? (isEdit ? "Saving…" : "Creating…") : (isEdit ? "Save Changes" : "Create Contact")}
+   730→          </Button>
+   731→        </DialogFooter>
+   732→      </DialogContent>
+   733→    </Dialog>
+   734→  )
+   735→}
+   736→

@@ -43,11 +43,10 @@ interface KanbanBoardProps<T extends { id: string }> {
   onReorder?: (columnId: string, newOrder: string[]) => void
   renderColumnHeader?: (col: KanbanColumn<T>) => React.ReactNode
   className?: string
-  /** When true, cards use a dedicated drag handle instead of the whole card being draggable */
   useDragHandle?: boolean
 }
 
-// ---- Droppable column wrapper ----
+// ---- Droppable column wrapper (memoized for performance) ----
 const DroppableColumn = React.memo(function DroppableColumn({
   id,
   isOver,
@@ -65,7 +64,7 @@ const DroppableColumn = React.memo(function DroppableColumn({
       ref={setNodeRef}
       className={cn(
         "transition-all duration-200",
-        isOver && canDrop && "ring-2 ring-primary/30 ring-inset rounded-xl bg-primary/[0.02]"
+        isOver && canDrop && "ring-2 ring-primary/40 ring-inset rounded-xl bg-primary/[0.03]"
       )}
     >
       {children}
@@ -93,10 +92,9 @@ function SortableCard<T extends { id: string }>({
   const style: React.CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition: transition || "transform 180ms cubic-bezier(0.2, 0, 0, 1)",
-    opacity: isDragging ? 0.35 : 1,
+    opacity: isDragging ? 0.3 : 1,
   }
 
-  // If using a drag handle, only the handle gets listeners
   const cardProps = useDragHandle
     ? { ref: setNodeRef, style, ...attributes }
     : { ref: setNodeRef, style, ...attributes, ...listeners }
@@ -109,7 +107,7 @@ function SortableCard<T extends { id: string }>({
         isDragging && "z-50"
       )}
     >
-      {/* Drag handle overlay — appears on hover, uses activator ref */}
+      {/* Drag handle overlay */}
       {useDragHandle && (
         <button
           ref={setActivatorNodeRef}
@@ -126,7 +124,7 @@ function SortableCard<T extends { id: string }>({
   )
 }
 
-// ---- Animated drop placeholder ----
+// ---- Animated drop placeholder (shown when hovering over empty column or end of list) ----
 function DropPlaceholder() {
   return (
     <div className="rounded-lg border-2 border-dashed border-primary/50 bg-primary/10 animate-pulse h-20 flex items-center justify-center">
@@ -135,25 +133,26 @@ function DropPlaceholder() {
   )
 }
 
-// ---- Empty column placeholder ----
+// ---- Empty column state ----
 function EmptyColumn() {
   return (
-    <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-border/60 text-xs text-muted-foreground">
+    <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-border/60 text-xs text-muted-foreground/60">
       Drop here
     </div>
   )
 }
 
-// ---- Custom collision detection ----
-// Uses pointerWithin first (most accurate for pointer/touch), falls back to rectIntersection,
-// then closestCorners as last resort. Returns only the first collision to prevent duplicate drops.
+// ---- Custom collision detection (prevents duplicate items, accurate drops) ----
 function customCollisionDetection(args: Parameters<typeof pointerWithin>[0]) {
+  // Tier 1: pointer-within (most accurate for pointer/touch)
   const pointerCollisions = pointerWithin(args)
   if (pointerCollisions.length > 0) return [pointerCollisions[0]]
 
+  // Tier 2: rect intersection
   const rectCollisions = rectIntersection(args)
   if (rectCollisions.length > 0) return [rectCollisions[0]]
 
+  // Tier 3: closest corners (fallback)
   const cornerCollisions = closestCorners(args)
   if (cornerCollisions.length > 0) return [cornerCollisions[0]]
 
@@ -173,7 +172,7 @@ export function KanbanBoard<T extends { id: string }>({
   const [activeId, setActiveId] = React.useState<string | null>(null)
   const [overColumnId, setOverColumnId] = React.useState<string | null>(null)
 
-  // Sensors: Pointer (desktop), Touch (mobile), Keyboard (a11y)
+  // Sensors: Pointer (desktop 6px), Touch (mobile 150ms long-press), Keyboard (a11y)
   const sensors = useSensors(
     useSensor(PointerSensor, {
       activationConstraint: { distance: 6 },
@@ -186,7 +185,7 @@ export function KanbanBoard<T extends { id: string }>({
     })
   )
 
-  // Find the active item and its column — computed on demand, no memoization needed
+  // Find active item — IIFE to avoid React Compiler memoization issues
   const activeItem = (() => {
     if (!activeId) return null
     for (const col of columns) {
@@ -224,14 +223,14 @@ export function KanbanBoard<T extends { id: string }>({
     const activeColumnId = active.data.current?.columnId as string
     let targetColId = over.data.current?.columnId as string | undefined
 
-    // If dropped on a column droppable (empty area), use that column id
+    // Dropped on column droppable (empty area)
     if (!targetColId && over.data.current?.type === "column") {
       targetColId = over.id as string
     }
 
     if (!activeColumnId || !targetColId) return
 
-    // Same column — handle reorder
+    // Same column — reorder
     if (activeColumnId === targetColId) {
       if (active.id !== over.id && onReorder) {
         const col = columns.find(c => c.id === activeColumnId)
@@ -247,7 +246,7 @@ export function KanbanBoard<T extends { id: string }>({
       return
     }
 
-    // Different column — move the item
+    // Different column — move
     onMove(active.id as string, activeColumnId, targetColId)
   }
 
@@ -279,11 +278,12 @@ export function KanbanBoard<T extends { id: string }>({
           return (
             <DroppableColumn key={col.id} id={col.id} isOver={isOverThis} canDrop={!!activeId}>
               <div
-                className="flex w-[85vw] max-w-[300px] shrink-0 flex-col rounded-xl bg-muted/30 border border-border/50 sm:w-[300px] transition-all duration-200"
-                style={{
-                  borderColor: isOverThis ? "oklch(0.62 0.15 162 / 0.4)" : undefined,
-                  boxShadow: isOverThis ? "0 0 0 1px oklch(0.62 0.15 162 / 0.15), 0 4px 12px -4px oklch(0.62 0.15 162 / 0.1)" : undefined,
-                }}
+                className={cn(
+                  "flex w-[85vw] max-w-[300px] shrink-0 flex-col rounded-xl bg-muted/30 border transition-all duration-200 sm:w-[300px]",
+                  isOverThis
+                    ? "border-primary/40 shadow-[0_0_0_1px_oklch(0.62_0.15_162/0.15),0_8px_24px_-8px_oklch(0.62_0.15_162/0.15)] bg-primary/[0.02]"
+                    : "border-border/50"
+                )}
               >
                 {renderColumnHeader ? (
                   renderColumnHeader(col)
@@ -297,8 +297,8 @@ export function KanbanBoard<T extends { id: string }>({
                   </div>
                 )}
                 <SortableContext items={col.items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-                  {/* Scrollable card container — auto-scrolls when dragging near edges */}
-                  <div className="flex-1 space-y-2 overflow-y-auto overflow-x-hidden p-2 min-h-[160px] max-h-[calc(100vh-300px)] transition-colors scrollbar-thin">
+                  {/* Scrollable card container */}
+                  <div className="flex-1 space-y-2 overflow-y-auto overflow-x-hidden p-2 min-h-[160px] max-h-[calc(100vh-300px)] transition-colors">
                     {col.items.map((item) => (
                       <SortableCard
                         key={item.id}
@@ -308,9 +308,7 @@ export function KanbanBoard<T extends { id: string }>({
                         useDragHandle={useDragHandle}
                       />
                     ))}
-                    {/* Drop placeholder when hovering over empty column */}
                     {isOverThis && col.items.length === 0 && <DropPlaceholder />}
-                    {/* Empty state when not dragging */}
                     {col.items.length === 0 && !isOverThis && <EmptyColumn />}
                   </div>
                 </SortableContext>
@@ -327,7 +325,7 @@ export function KanbanBoard<T extends { id: string }>({
       >
         {activeItem ? (
           <div
-            className="rotate-1 scale-105 opacity-95 shadow-2xl cursor-grabbing pointer-events-none"
+            className="rotate-1 scale-105 opacity-95 shadow-2xl cursor-grabbing pointer-events-none ring-1 ring-primary/20"
             style={{ width: 280 }}
           >
             {renderDragOverlay ? renderDragOverlay(activeItem.item) : renderItem(activeItem.item, activeItem.columnId)}

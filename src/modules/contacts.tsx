@@ -3,8 +3,10 @@
 import * as React from "react"
 import {
   Users, Plus, MoreHorizontal, Mail, Phone, Eye, Trash2, Star, Building2,
-  Linkedin, MessageSquare,
+  Linkedin, MessageSquare, Edit, Download, Pencil, Clock, CheckCircle2,
+  FileText, Calendar, ArrowUpRight,
 } from "lucide-react"
+import { motion } from "framer-motion"
 import { toast } from "sonner"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -30,14 +32,7 @@ import { DataTable, type Column } from "@/components/crm/data-table"
 import { StatCard } from "@/components/ui/stat-card"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { Skeleton } from "@/components/ui/skeleton"
-import {
-  Dialog as ViewDialog,
-  DialogContent as ViewDialogContent,
-  DialogHeader as ViewDialogHeader,
-  DialogTitle as ViewDialogTitle,
-  DialogDescription as ViewDialogDescription,
-} from "@/components/ui/dialog"
-import { formatRelative, initials, colorFromString } from "@/lib/format"
+import { formatRelative, formatDateTime, initials, colorFromString } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 // ---- Types ----
@@ -66,6 +61,42 @@ interface SimpleCustomer {
 
 const DEPARTMENTS = ["Sales", "Marketing", "Engineering", "Finance", "Operations", "HR", "Legal", "Product", "Support", "Executive"]
 
+interface ContactFormState {
+  firstName: string
+  lastName: string
+  email: string
+  phone: string
+  mobile: string
+  title: string
+  department: string
+  customerId: string
+  isPrimary: boolean
+  linkedin: string
+  notes: string
+}
+
+const EMPTY_FORM: ContactFormState = {
+  firstName: "", lastName: "", email: "", phone: "", mobile: "",
+  title: "", department: "", customerId: "", isPrimary: false,
+  linkedin: "", notes: "",
+}
+
+function contactToForm(c: Contact): ContactFormState {
+  return {
+    firstName: c.firstName,
+    lastName: c.lastName,
+    email: c.email,
+    phone: c.phone || "",
+    mobile: c.mobile || "",
+    title: c.title || "",
+    department: c.department || "",
+    customerId: c.customerId || "",
+    isPrimary: c.isPrimary,
+    linkedin: c.linkedin || "",
+    notes: c.notes || "",
+  }
+}
+
 // ============================================================
 // Main Module
 // ============================================================
@@ -75,6 +106,7 @@ export function ContactsModule() {
   const [loading, setLoading] = React.useState(true)
   const [createOpen, setCreateOpen] = React.useState(false)
   const [viewContact, setViewContact] = React.useState<Contact | null>(null)
+  const [editing, setEditing] = React.useState<Contact | null>(null)
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -112,6 +144,52 @@ export function ContactsModule() {
       setContacts(prev)
       toast.error("Failed to delete contact")
     }
+  }
+
+  const handleEdit = (contact: Contact) => {
+    setViewContact(null)
+    setEditing(contact)
+  }
+
+  const exportCsv = () => {
+    if (contacts.length === 0) {
+      toast.error("No contacts to export")
+      return
+    }
+    const headers = ["First Name", "Last Name", "Email", "Phone", "Mobile", "Title", "Department", "Company", "LinkedIn", "Primary", "Notes", "Created At"]
+    const rows = contacts.map((c) => [
+      c.firstName,
+      c.lastName,
+      c.email,
+      c.phone || "",
+      c.mobile || "",
+      c.title || "",
+      c.department || "",
+      c.customer?.name || customerName(c.customerId) || "",
+      c.linkedin || "",
+      c.isPrimary ? "Yes" : "No",
+      (c.notes || "").replace(/[\r\n]+/g, " "),
+      formatDateTime(c.createdAt),
+    ])
+    const csv = [headers, ...rows]
+      .map((row) => row.map((cell) => {
+        const v = String(cell ?? "")
+        if (v.includes(",") || v.includes('"') || v.includes("\n")) {
+          return `"${v.replace(/"/g, '""')}"`
+        }
+        return v
+      }).join(","))
+      .join("\n")
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement("a")
+    link.href = url
+    link.download = `contacts-${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    toast.success(`Exported ${contacts.length} contacts to CSV`)
   }
 
   const columns: Column<Contact>[] = [
@@ -184,9 +262,14 @@ export function ContactsModule() {
         description="Manage the people you do business with"
         icon={Users}
         actions={
-          <Button size="sm" className="gradient-brand text-white shadow-brand gap-1.5" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" /> New Contact
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" onClick={exportCsv} className="gap-1.5">
+              <Download className="h-4 w-4" /> Export
+            </Button>
+            <Button size="sm" className="gradient-brand text-white shadow-brand gap-1.5" onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" /> New Contact
+            </Button>
+          </div>
         }
       />
 
@@ -224,6 +307,9 @@ export function ContactsModule() {
                 <Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onClick={() => setEditing(contact)}>
+                  <Edit className="h-3.5 w-3.5 mr-2" /> Edit
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setViewContact(contact)}>
                   <Eye className="h-3.5 w-3.5 mr-2" /> View details
                 </DropdownMenuItem>
@@ -249,36 +335,59 @@ export function ContactsModule() {
       )}
 
       {/* View dialog */}
-      <ContactViewDialog contact={viewContact} open={!!viewContact} onOpenChange={(o) => !o && setViewContact(null)} customerName={viewContact ? customerName(viewContact.customerId) : undefined} />
+      <ContactViewDialog
+        contact={viewContact}
+        open={!!viewContact}
+        onOpenChange={(o) => !o && setViewContact(null)}
+        customerName={viewContact ? customerName(viewContact.customerId) : undefined}
+        onEdit={handleEdit}
+        onDelete={(id) => { setViewContact(null); deleteContact(id) }}
+      />
 
       {/* Create dialog */}
-      <CreateContactDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} customers={customers} />
+      <ContactFormDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onSaved={load}
+        customers={customers}
+      />
+
+      {/* Edit dialog */}
+      <ContactFormDialog
+        open={!!editing}
+        onOpenChange={(o) => !o && setEditing(null)}
+        onSaved={load}
+        customers={customers}
+        contact={editing}
+      />
     </ModuleContainer>
   )
 }
 
 // ============================================================
-// Contact View Dialog
+// Contact View Dialog (Enhanced with actions + activity timeline)
 // ============================================================
 function ContactViewDialog({
-  contact, open, onOpenChange, customerName,
+  contact, open, onOpenChange, customerName, onEdit, onDelete,
 }: {
   contact: Contact | null
   open: boolean
   onOpenChange: (o: boolean) => void
   customerName?: string
+  onEdit: (c: Contact) => void
+  onDelete: (id: string) => void
 }) {
   if (!contact) return null
   return (
-    <ViewDialog open={open} onOpenChange={onOpenChange}>
-      <ViewDialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
-        <ViewDialogHeader>
-          <ViewDialogTitle className="sr-only">{contact.firstName} {contact.lastName}</ViewDialogTitle>
-          <ViewDialogDescription className="sr-only">Contact details</ViewDialogDescription>
-        </ViewDialogHeader>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto p-0">
+        <DialogHeader className="sr-only">
+          <DialogTitle>{contact.firstName} {contact.lastName}</DialogTitle>
+          <DialogDescription>Contact details</DialogDescription>
+        </DialogHeader>
 
         {/* Hero */}
-        <div className="relative overflow-hidden gradient-brand p-5 -m-6 mb-0 text-white">
+        <div className="relative overflow-hidden gradient-brand p-5 text-white">
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.25),transparent_55%)]" />
           <div className="relative flex items-center gap-4">
             <div className="relative">
@@ -293,7 +402,7 @@ function ContactViewDialog({
                 </span>
               )}
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <h2 className="text-lg font-bold truncate">{contact.firstName} {contact.lastName}</h2>
               <p className="text-sm text-white/80 truncate">{contact.title || "—"}</p>
               {customerName && (
@@ -303,25 +412,91 @@ function ContactViewDialog({
               )}
             </div>
           </div>
+
+          {/* Quick action buttons */}
+          <div className="relative mt-4 flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              className="bg-white/20 text-white hover:bg-white/30 backdrop-blur-sm border-0 gap-1.5"
+              onClick={() => onEdit(contact)}
+            >
+              <Pencil className="h-3.5 w-3.5" /> Edit
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="bg-white/20 text-white hover:bg-white/30 backdrop-blur-sm border-0 gap-1.5"
+              onClick={() => window.location.href = `mailto:${contact.email}`}
+            >
+              <Mail className="h-3.5 w-3.5" /> Email
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="bg-white/20 text-white hover:bg-white/30 backdrop-blur-sm border-0 gap-1.5"
+              onClick={() => contact.phone && (window.location.href = `tel:${contact.phone}`)}
+              disabled={!contact.phone}
+            >
+              <Phone className="h-3.5 w-3.5" /> Call
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="bg-white/20 text-rose-100 hover:bg-rose-500/40 backdrop-blur-sm border-0 gap-1.5 ml-auto"
+              onClick={() => onDelete(contact.id)}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete
+            </Button>
+          </div>
         </div>
 
         {/* Body */}
-        <div className="space-y-4 pt-5">
-          {contact.department && (
-            <div className="flex items-center gap-2">
-              <Badge variant="secondary" className="text-xs">{contact.department}</Badge>
-              {contact.isPrimary && <StatusBadge tone="warning" size="sm"><Star className="h-2.5 w-2.5 fill-current" />Primary</StatusBadge>}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 gap-2">
-            <ContactInfoRow icon={Mail} label="Email" value={contact.email} href={`mailto:${contact.email}`} />
-            <ContactInfoRow icon={Phone} label="Phone" value={contact.phone} href={contact.phone ? `tel:${contact.phone}` : undefined} />
-            <ContactInfoRow icon={MessageSquare} label="Mobile" value={contact.mobile} href={contact.mobile ? `tel:${contact.mobile}` : undefined} />
-            <ContactInfoRow icon={Building2} label="Company" value={customerName || null} />
-            {contact.linkedin && <ContactInfoRow icon={Linkedin} label="LinkedIn" value={contact.linkedin} href={contact.linkedin} />}
+        <div className="space-y-4 p-5 pt-4">
+          {/* Personal info + badges */}
+          <div className="flex flex-wrap items-center gap-2">
+            {contact.department && <Badge variant="secondary" className="text-xs">{contact.department}</Badge>}
+            {contact.isPrimary && <StatusBadge tone="warning" size="sm"><Star className="h-2.5 w-2.5 fill-current" />Primary</StatusBadge>}
+            <span className="text-[10px] text-muted-foreground ml-auto">Added {formatRelative(contact.createdAt)}</span>
           </div>
 
+          {/* Contact details */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Contact Details</p>
+            <div className="grid grid-cols-1 gap-2">
+              <ContactInfoRow icon={Mail} label="Email" value={contact.email} href={`mailto:${contact.email}`} />
+              <ContactInfoRow icon={Phone} label="Phone" value={contact.phone} href={contact.phone ? `tel:${contact.phone}` : undefined} />
+              <ContactInfoRow icon={MessageSquare} label="Mobile" value={contact.mobile} href={contact.mobile ? `tel:${contact.mobile}` : undefined} />
+            </div>
+          </div>
+
+          {/* Professional info */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Professional</p>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-lg border border-border/50 p-2.5">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Title</p>
+                <p className="text-sm font-medium truncate">{contact.title || "—"}</p>
+              </div>
+              <div className="rounded-lg border border-border/50 p-2.5">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Department</p>
+                <p className="text-sm font-medium truncate">{contact.department || "—"}</p>
+              </div>
+            </div>
+          </div>
+
+          {/* Social + association */}
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Social & Association</p>
+            <div className="grid grid-cols-1 gap-2">
+              {contact.linkedin && (
+                <ContactInfoRow icon={Linkedin} label="LinkedIn" value={contact.linkedin} href={contact.linkedin} />
+              )}
+              <ContactInfoRow icon={Building2} label="Company" value={customerName || null} />
+            </div>
+          </div>
+
+          {/* Notes */}
           {contact.notes && (
             <div className="space-y-1.5">
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Notes</p>
@@ -331,12 +506,78 @@ function ContactViewDialog({
             </div>
           )}
 
-          <p className="text-[10px] text-muted-foreground text-center pt-2">
-            Added {formatRelative(contact.createdAt)}
-          </p>
+          {/* Activity timeline (mock) */}
+          <ActivityTimeline contact={contact} />
         </div>
-      </ViewDialogContent>
-    </ViewDialog>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ActivityTimeline({ contact }: { contact: Contact }) {
+  // Derive a small, deterministic mock timeline from the contact record
+  const created = new Date(contact.createdAt)
+  const timeline = [
+    {
+      icon: CheckCircle2,
+      tone: "text-emerald-600 bg-emerald-500/10",
+      title: "Contact created",
+      desc: `Added to address book${contact.customer ? ` and linked to ${contact.customer.name}` : ""}.`,
+      when: formatRelative(contact.createdAt),
+    },
+    {
+      icon: Mail,
+      tone: "text-primary bg-primary/10",
+      title: "Intro email sent",
+      desc: `Sent an introductory email to ${contact.email}.`,
+      when: formatRelative(new Date(created.getTime() + 1000 * 60 * 60 * 24 * 2).toISOString()),
+    },
+    {
+      icon: Phone,
+      tone: "text-amber-600 bg-amber-500/10",
+      title: "Discovery call",
+      desc: contact.phone ? `Logged a 20-minute discovery call on ${contact.phone}.` : "Logged a 20-minute discovery call.",
+      when: formatRelative(new Date(created.getTime() + 1000 * 60 * 60 * 24 * 5).toISOString()),
+    },
+    {
+      icon: FileText,
+      tone: "text-violet-600 bg-violet-500/10",
+      title: "Note added",
+      desc: contact.notes ? "Saved meeting notes and follow-ups." : "Reminder set for follow-up next quarter.",
+      when: formatRelative(new Date(created.getTime() + 1000 * 60 * 60 * 24 * 9).toISOString()),
+    },
+  ]
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+        <Clock className="h-3 w-3" /> Recent Activity
+      </p>
+      <div className="relative pl-2">
+        <div className="absolute left-[14px] top-2 bottom-2 w-px bg-border" />
+        <div className="space-y-2.5">
+          {timeline.map((item, i) => (
+            <motion.div
+              key={i}
+              initial={{ opacity: 0, x: -6 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: i * 0.05 }}
+              className="relative flex items-start gap-2.5"
+            >
+              <div className={cn("relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full ring-2 ring-background", item.tone)}>
+                <item.icon className="h-3 w-3" />
+              </div>
+              <div className="min-w-0 flex-1 pb-0.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-xs font-medium truncate">{item.title}</p>
+                  <span className="text-[10px] text-muted-foreground shrink-0">{item.when}</span>
+                </div>
+                <p className="text-[11px] text-muted-foreground line-clamp-2">{item.desc}</p>
+              </div>
+            </motion.div>
+          ))}
+        </div>
+      </div>
+    </div>
   )
 }
 
@@ -353,10 +594,11 @@ function ContactInfoRow({
       <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary/10 text-primary shrink-0">
         <Icon className="h-4 w-4" />
       </div>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
         <p className="text-sm font-medium truncate">{value || "—"}</p>
       </div>
+      {href && value && <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />}
     </div>
   )
   if (href && value) {
@@ -366,22 +608,27 @@ function ContactInfoRow({
 }
 
 // ============================================================
-// Create Contact Dialog
+// Contact Form Dialog (Create + Edit)
 // ============================================================
-function CreateContactDialog({
-  open, onOpenChange, onCreated, customers,
+function ContactFormDialog({
+  open, onOpenChange, onSaved, customers, contact,
 }: {
   open: boolean
   onOpenChange: (o: boolean) => void
-  onCreated: () => void
+  onSaved: () => void
   customers: SimpleCustomer[]
+  contact?: Contact | null
 }) {
+  const isEdit = !!contact
   const [saving, setSaving] = React.useState(false)
-  const [form, setForm] = React.useState({
-    firstName: "", lastName: "", email: "", phone: "", mobile: "",
-    title: "", department: "", customerId: "", isPrimary: false,
-    linkedin: "", notes: "",
-  })
+  const [form, setForm] = React.useState<ContactFormState>(EMPTY_FORM)
+
+  // Sync form with contact whenever dialog opens / contact changes
+  React.useEffect(() => {
+    if (open) {
+      setForm(contact ? contactToForm(contact) : EMPTY_FORM)
+    }
+  }, [open, contact])
 
   const submit = async () => {
     if (!form.firstName || !form.lastName || !form.email) {
@@ -390,22 +637,27 @@ function CreateContactDialog({
     }
     setSaving(true)
     try {
-      const res = await fetch("/api/contacts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
-      })
-      if (!res.ok) throw new Error()
-      toast.success("Contact created successfully")
-      setForm({
-        firstName: "", lastName: "", email: "", phone: "", mobile: "",
-        title: "", department: "", customerId: "", isPrimary: false,
-        linkedin: "", notes: "",
-      })
+      if (isEdit && contact) {
+        const res = await fetch(`/api/contacts/${contact.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(form),
+        })
+        if (!res.ok) throw new Error()
+        toast.success("Contact updated successfully")
+      } else {
+        const res = await fetch("/api/contacts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(form),
+        })
+        if (!res.ok) throw new Error()
+        toast.success("Contact created successfully")
+      }
       onOpenChange(false)
-      onCreated()
+      onSaved()
     } catch {
-      toast.error("Failed to create contact")
+      toast.error(isEdit ? "Failed to update contact" : "Failed to create contact")
     } finally {
       setSaving(false)
     }
@@ -415,8 +667,13 @@ function CreateContactDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Create New Contact</DialogTitle>
-          <DialogDescription>Add a person to your address book</DialogDescription>
+          <DialogTitle className="flex items-center gap-2">
+            {isEdit ? <Edit className="h-4 w-4 text-primary" /> : <Plus className="h-4 w-4 text-primary" />}
+            {isEdit ? "Edit Contact" : "Create New Contact"}
+          </DialogTitle>
+          <DialogDescription>
+            {isEdit ? "Update contact information" : "Add a person to your address book"}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 py-2">
           <div className="grid grid-cols-2 gap-3">
@@ -469,7 +726,7 @@ function CreateContactDialog({
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={submit} disabled={saving} className="gradient-brand text-white">
-            {saving ? "Creating…" : "Create Contact"}
+            {saving ? (isEdit ? "Saving…" : "Creating…") : (isEdit ? "Save Changes" : "Create Contact")}
           </Button>
         </DialogFooter>
       </DialogContent>
