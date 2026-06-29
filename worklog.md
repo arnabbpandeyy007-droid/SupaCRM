@@ -326,3 +326,24 @@ Stage Summary:
 - Premium UI: emerald+amber brand, glassmorphism, gradients, skeleton loaders, framer-motion animations, dark/light mode, responsive.
 - AI Assistant integrated with z-ai-web-dev-sdk returns live CRM-context-aware responses.
 - All shell features working: collapsible sidebar, command palette (Ctrl+K), notification panel, AI drawer, quick-create dialog, theme toggle.
+
+---
+Task ID: 16
+Agent: main
+Task: Fix sidebar nav not scrollable past "Marketing & Support" section
+
+Work Log:
+- Root cause: Radix ScrollArea (shadcn) used for sidebar nav had `flex-1` but default `min-height: auto`, causing it to grow to full content height (1121px) instead of staying constrained to available flex space (~655px). This meant content never overflowed internally → no scrolling → bottom nav items (Reports, Notifications, Team & Roles, Audit Logs, Settings) were permanently cut off.
+- Fix 1 (app-sidebar.tsx): Replaced Radix `ScrollArea` with a native `<nav>` using `min-h-0 flex-1 overflow-y-auto`. The `min-h-0` is the critical fix — it lets the flex item shrink below its content size and trigger native overflow scrolling. Native scroll works reliably for mouse/trackpad/touch and is styled by globals.css custom scrollbar.
+- Fix 2 (page.tsx): Converted layout to proper app-shell: wrapper `h-svh overflow-hidden`, SidebarInset `h-svh flex-col overflow-hidden`, main `min-h-0 flex-1 overflow-y-auto`. This eliminates the competing body/window scroll (body was 2099px before, now 800px = viewport) so wheel events reliably route to the nav scroll container.
+- Verified via Agent Browser:
+  - nav: clientHeight 655, scrollHeight 1121, canScroll true, scrollTop programmatically settable to 466 (reveals Settings)
+  - Keyboard PageDown on focused nav → scrollTop 466, Settings visible (real trusted input)
+  - body no longer scrollable (windowScrollable: false)
+  - main content scrolls independently (691px, overflow-y auto)
+  - Mobile: sidebar sheet nav also scrolls (699 client, 1121 content); tapping Settings scrolls to it, closes sheet, loads Settings module
+- Lint: 0 errors
+
+Stage Summary:
+- Sidebar nav now scrolls fully on both desktop and mobile — all 24 nav items reachable.
+- App-shell layout: fixed header, fixed sidebar, independent content scroll, pinned footer (premium SaaS pattern).

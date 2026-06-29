@@ -5,7 +5,6 @@ import { Sparkles, ChevronRight, Zap } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useUIStore } from "@/lib/store"
 import { NAV_GROUPS, type RouteId } from "@/lib/nav"
-import { ScrollArea } from "@/components/ui/scroll-area"
 import { Badge } from "@/components/ui/badge"
 import {
   Tooltip,
@@ -44,9 +43,9 @@ export function AppSidebar() {
         )}
       </button>
 
-      {/* Nav */}
-      <ScrollArea className="flex-1 px-2 py-3">
-        <nav className="space-y-5">
+      {/* Nav — native scroll (min-h-0 lets the flex item shrink & trigger overflow) */}
+      <nav className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2 py-3">
+        <div className="space-y-5">
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="space-y-1">
               {!collapsed && (
@@ -99,8 +98,8 @@ export function AppSidebar() {
               </div>
             </div>
           ))}
-        </nav>
-      </ScrollArea>
+        </div>
+      </nav>
 
       {/* AI Assistant CTA */}
       <div className={cn("border-t border-sidebar-border p-3", collapsed && "px-2")}>

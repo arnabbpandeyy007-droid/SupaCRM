@@ -30,13 +30,13 @@ export default function Home() {
   return (
     <TooltipProvider delayDuration={200}>
       <SidebarProvider defaultOpen>
-        <div className="flex min-h-screen w-full bg-background">
+        <div className="flex h-svh w-full overflow-hidden bg-background">
           <Sidebar className="border-r border-sidebar-border" collapsible="icon">
             <AppSidebar />
           </Sidebar>
-          <SidebarInset className="flex min-h-screen flex-col">
+          <SidebarInset className="flex h-svh flex-col overflow-hidden">
             <AppHeader />
-            <main className="flex-1 min-w-0 overflow-x-hidden">
+            <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
               <div className="mx-auto w-full max-w-[1600px] px-3 py-4 sm:px-5 sm:py-6">
                 <ModuleRouter />
               </div>
