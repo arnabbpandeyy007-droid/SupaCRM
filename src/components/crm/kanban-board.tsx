@@ -14,7 +14,6 @@ import {
   type DragOverEvent,
   pointerWithin,
   rectIntersection,
-  getFirstCollision,
   useDroppable,
 } from "@dnd-kit/core"
 import {
@@ -126,7 +125,7 @@ function customCollisionDetection(args: Parameters<typeof pointerWithin>[0]) {
   const rectCollisions = rectIntersection(args)
   if (rectCollisions.length > 0) {
     // Return only the first collision to avoid ambiguous drops
-    return [getFirstCollision(rectCollisions, "center")]
+    return [rectCollisions[0]]
   }
 
   return []

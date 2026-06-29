@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 
 // GET /api/analytics?range=30|90|365
 export async function GET(request: Request) {
+  try {
   const { searchParams } = new URL(request.url);
   const range = searchParams.get("range") || "365"; // 30 | 90 | 365
 
@@ -262,4 +263,8 @@ export async function GET(request: Request) {
     heatmap,
     recommendations,
   });
+  } catch (error) {
+    console.error("Analytics API error:", error);
+    return NextResponse.json({ error: "Failed to load analytics data" }, { status: 500 });
+  }
 }

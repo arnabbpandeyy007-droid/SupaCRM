@@ -65,7 +65,7 @@ async function main() {
   await db.product.deleteMany();
 
   // ---- Products ----
-  const products = [];
+  const products: any[] = [];
   for (const p of productNames) {
     const price = randFloat(2000, 200000);
     const cost = Math.round(price * randFloat(0.3, 0.6) * 100) / 100;
@@ -90,7 +90,7 @@ async function main() {
   console.log(`  ✓ ${products.length} products`);
 
   // ---- Leads ----
-  const leads = [];
+  const leads: any[] = [];
   const leadCount = 48;
   for (let i = 0; i < leadCount; i++) {
     const fn = rand(firstNames);
@@ -134,7 +134,7 @@ async function main() {
   console.log(`  ✓ ${leads.length} leads`);
 
   // ---- Customers ----
-  const customers = [];
+  const customers: any[] = [];
   const customerCount = 32;
   for (let i = 0; i < customerCount; i++) {
     const company = rand(companies) + (i > 15 ? " " + rand(["Inc", "Ltd", "GmbH", "Pvt Ltd"]) : "");
@@ -198,7 +198,7 @@ async function main() {
   console.log(`  ✓ ${customers.length} customers (with contacts)`);
 
   // ---- Opportunities ----
-  const opportunities = [];
+  const opportunities: any[] = [];
   const oppCount = 36;
   for (let i = 0; i < oppCount; i++) {
     const customer = rand(customers);

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
 export async function GET() {
+  try {
   const [
     leads,
     customers,
@@ -130,4 +131,8 @@ export async function GET() {
     activeCampaigns: activeCampaigns.length,
     lowStockCount: lowStockProducts.length,
   });
+  } catch (error) {
+    console.error("Dashboard API error:", error);
+    return NextResponse.json({ error: "Failed to load dashboard data" }, { status: 500 });
+  }
 }
