@@ -3,7 +3,7 @@
 import * as React from "react"
 import {
   Package, Plus, Search, Boxes, DollarSign, AlertTriangle, Percent,
-  MoreHorizontal, Pencil, Trash2, Eye, Tag, TrendingUp,
+  MoreHorizontal, Pencil, Trash2, Eye, Tag, TrendingUp, ArrowUpRight, Warehouse,
 } from "lucide-react"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
@@ -30,6 +30,7 @@ import { StatusBadge } from "@/components/ui/status-badge"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/format"
+import { useUIStore } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
 interface Product {
@@ -208,6 +209,7 @@ export function ProductsModule() {
 function ProductCard({
   product, index, onEdit, onDelete,
 }: { product: Product; index: number; onEdit: (p: Product) => void; onDelete: (id: string) => void }) {
+  const { setRoute } = useUIStore()
   const tone = stockTone(product.stock, product.reorderLevel)
   const stockPct = Math.min(100, Math.round((product.stock / Math.max(product.reorderLevel * 4, 1)) * 100))
   const margin = product.price > 0 ? ((product.price - product.cost) / product.price) * 100 : 0
@@ -246,6 +248,7 @@ function ProductCard({
               <DropdownMenuContent align="end">
                 <DropdownMenuItem onClick={() => onEdit(product)}><Pencil className="h-3.5 w-3.5 mr-2" /> Edit</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onEdit(product)}><Eye className="h-3.5 w-3.5 mr-2" /> View details</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => { setRoute("inventory"); toast.info("Opening Inventory") }}><Boxes className="h-3.5 w-3.5 mr-2" /> View in Inventory</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="text-rose-600" onClick={() => onDelete(product.id)}>
                   <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
@@ -306,6 +309,15 @@ function ProductCard({
             />
             <p className="text-[10px] text-muted-foreground">Reorder at {product.reorderLevel}</p>
           </div>
+
+          {/* Inventory link */}
+          <button
+            onClick={() => { setRoute("inventory"); toast.info(`Opening Inventory for ${product.name}`) }}
+            className="flex w-full items-center justify-between rounded-lg border border-border/60 bg-muted/30 px-3 py-2 text-xs font-medium text-primary transition-colors hover:bg-primary/5 hover:border-primary/30"
+          >
+            <span className="flex items-center gap-1.5"><Warehouse className="h-3.5 w-3.5" /> View in Inventory</span>
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </button>
         </CardContent>
       </Card>
     </motion.div>

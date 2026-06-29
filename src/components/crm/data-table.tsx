@@ -107,7 +107,7 @@ export function DataTable<T extends { id: string }>({
         ) : (
           <div />
         )}
-        {toolbar && <div className="flex items-center gap-2">{toolbar}</div>}
+        {toolbar && <div className="flex items-center gap-2 flex-wrap">{toolbar}</div>}
       </div>
 
       {/* Table */}
@@ -120,7 +120,7 @@ export function DataTable<T extends { id: string }>({
                   <th
                     key={col.key}
                     className={cn(
-                      "px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap",
+                      "px-3 py-2.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground whitespace-nowrap min-w-0",
                       col.headerClassName
                     )}
                     style={col.width ? { width: col.width } : undefined}
@@ -146,7 +146,7 @@ export function DataTable<T extends { id: string }>({
                 Array.from({ length: 6 }).map((_, i) => (
                   <tr key={i}>
                     {columns.map((col) => (
-                      <td key={col.key} className="px-3 py-3">
+                      <td key={col.key} className="px-3 py-3 min-w-0">
                         <Skeleton className="h-4 w-full max-w-[120px]" />
                       </td>
                     ))}
@@ -169,12 +169,12 @@ export function DataTable<T extends { id: string }>({
                     )}
                   >
                     {columns.map((col) => (
-                      <td key={col.key} className={cn("px-3 py-2.5 align-middle", col.className)}>
+                      <td key={col.key} className={cn("px-3 py-2.5 align-middle min-w-0", col.className)}>
                         {col.cell(row)}
                       </td>
                     ))}
                     {rowActions && (
-                      <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         {rowActions(row)}
                       </td>
                     )}
@@ -188,13 +188,13 @@ export function DataTable<T extends { id: string }>({
 
       {/* Pagination */}
       {sorted.length > pageSize && (
-        <div className="flex items-center justify-between px-1">
+        <div className="flex flex-col gap-2 px-1 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
             Showing <span className="font-medium text-foreground">{current * pageSize + 1}</span>–
             <span className="font-medium text-foreground">{Math.min((current + 1) * pageSize, sorted.length)}</span> of{" "}
             <span className="font-medium text-foreground">{sorted.length}</span>
           </p>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 self-end sm:self-auto">
             <Button
               variant="outline"
               size="sm"
@@ -204,7 +204,7 @@ export function DataTable<T extends { id: string }>({
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <span className="text-xs text-muted-foreground px-2">
+            <span className="text-xs text-muted-foreground px-2 tabular-nums">
               {current + 1} / {pageCount}
             </span>
             <Button

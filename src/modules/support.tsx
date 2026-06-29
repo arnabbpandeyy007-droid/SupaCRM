@@ -279,9 +279,9 @@ export function SupportModule() {
 
       {loading ? (
         view === "kanban" ? (
-          <div className="flex gap-3 overflow-x-auto pb-2">
+          <div className="flex gap-3 overflow-x-auto pb-2 -mx-3 px-3 sm:mx-0 sm:px-0 scrollbar-none">
             {STATUSES.map((s) => (
-              <div key={s} className="w-[280px] sm:w-[300px] shrink-0 space-y-2">
+              <div key={s} className="w-[85vw] max-w-[300px] sm:w-[300px] shrink-0 space-y-2">
                 <Skeleton className="h-10 rounded-lg" />
                 {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-24 rounded-lg" />)}
               </div>

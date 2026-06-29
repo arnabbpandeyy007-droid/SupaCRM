@@ -104,7 +104,7 @@ export function DashboardModule() {
             <p className="text-sm text-white/90 max-w-lg">
               You have <span className="font-bold text-white">{kpis.openTasks} open tasks</span>,{" "}
               <span className="font-bold text-white">{kpis.newLeads} new leads</span>, and{" "}
-              <span className="font-bold text-white">{formatCurrency(kpis.pipelineValue)} in pipeline</span> today.
+              <span className="font-bold text-white">{formatCurrency(kpis.pipelineValue, "INR", true)} in pipeline</span> today.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -166,7 +166,7 @@ export function DashboardModule() {
                 <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
                 <Tooltip
                   contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12, boxShadow: "0 8px 24px -8px rgba(0,0,0,0.15)" }}
-                  formatter={(v: number) => formatCurrency(v)}
+                  formatter={(v: number) => formatCurrency(v, "INR", true)}
                 />
                 <Area type="monotone" dataKey="target" stroke="oklch(0.75 0.16 80)" strokeWidth={2} strokeDasharray="5 5" fill="url(#tgtGrad)" />
                 <Area type="monotone" dataKey="revenue" stroke="oklch(0.62 0.15 162)" strokeWidth={2.5} fill="url(#revGrad)" />
@@ -229,7 +229,7 @@ export function DashboardModule() {
                 <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
                 <Tooltip
                   contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }}
-                  formatter={(v: number) => formatCurrency(v)}
+                  formatter={(v: number) => formatCurrency(v, "INR", true)}
                 />
                 <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={60}>
                   {data.pipelineByStage.map((_, i) => (

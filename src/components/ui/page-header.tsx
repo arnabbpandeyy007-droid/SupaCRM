@@ -19,17 +19,17 @@ export function PageHeader({ title, description, icon: Icon, actions, breadcrumb
     <div className={cn("flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between", className)}>
       <div className="min-w-0 space-y-1">
         {breadcrumb && breadcrumb.length > 0 && (
-          <nav className="flex items-center gap-1 text-xs text-muted-foreground">
+          <nav className="flex items-center gap-1 text-xs text-muted-foreground overflow-x-auto scrollbar-none">
             {breadcrumb.map((b, i) => (
               <React.Fragment key={i}>
                 {b.onClick ? (
-                  <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={b.onClick}>
+                  <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs shrink-0" onClick={b.onClick}>
                     {b.label}
                   </Button>
                 ) : (
-                  <span>{b.label}</span>
+                  <span className="shrink-0">{b.label}</span>
                 )}
-                {i < breadcrumb.length - 1 && <ChevronRight className="h-3 w-3" />}
+                {i < breadcrumb.length - 1 && <ChevronRight className="h-3 w-3 shrink-0" />}
               </React.Fragment>
             ))}
           </nav>
@@ -46,7 +46,7 @@ export function PageHeader({ title, description, icon: Icon, actions, breadcrumb
           </div>
         </div>
       </div>
-      {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+      {actions && <div className="flex items-center gap-2 shrink-0 flex-wrap">{actions}</div>}
     </div>
   )
 }

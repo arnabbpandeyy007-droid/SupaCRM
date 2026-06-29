@@ -102,11 +102,11 @@ export function KanbanBoard<T extends { id: string }>({
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
-      <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
+      <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none -mx-3 px-3 sm:mx-0 sm:px-0">
         {columns.map((col) => (
           <div
             key={col.id}
-            className="flex w-[280px] sm:w-[300px] shrink-0 flex-col rounded-xl bg-muted/30 border border-border/50"
+            className="flex w-[85vw] max-w-[300px] shrink-0 flex-col rounded-xl bg-muted/30 border border-border/50 sm:w-[300px]"
           >
             {renderColumnHeader ? (
               renderColumnHeader(col)
@@ -120,7 +120,7 @@ export function KanbanBoard<T extends { id: string }>({
               </div>
             )}
             <SortableContext items={col.items.map((i) => i.id)} strategy={verticalListSortingStrategy}>
-              <div className="flex-1 space-y-2 overflow-y-auto p-2 min-h-[120px] max-h-[calc(100vh-280px)]">
+              <div className="flex-1 space-y-2 overflow-y-auto p-2 min-h-[160px] max-h-[calc(100vh-280px)]">
                 {col.items.map((item) => (
                   <SortableCard key={item.id} item={item} columnId={col.id} renderItem={renderItem} />
                 ))}

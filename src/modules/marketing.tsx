@@ -207,7 +207,7 @@ export function MarketingModule() {
                   <Tooltip
                     cursor={{ fill: "oklch(0.9 0 0 / 0.3)" }}
                     contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }}
-                    formatter={(v: number) => formatCurrency(v)}
+                    formatter={(v: number) => formatCurrency(v, "INR", true)}
                   />
                   <Bar dataKey="revenue" radius={[0, 6, 6, 0]} maxBarSize={26}>
                     {chartData.map((_, i) => (

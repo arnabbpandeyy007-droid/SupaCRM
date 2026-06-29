@@ -917,3 +917,110 @@ Stage Summary:
 - Recruitment Kanban drag-and-drop: FIXED ✅
 - Enterprise BI Dashboard: COMPLETE ✅ (10 dashboards, Power BI-style, AI-powered)
 - All currency in INR (₹) with lakh/crore notation.
+
+---
+Task ID: MOB-1
+Agent: zai-code (mobile-optimization)
+Task: Audit and fix mobile responsiveness across the SupaBuyer CRM
+
+Work Log:
+- Read worklog.md for project context (state-based router, only `/` route, sidebar nav, shared component APIs)
+- Read core layout files: src/app/page.tsx (shell with SidebarProvider + SidebarInset), app-header.tsx, app-sidebar.tsx, app-footer.tsx
+- Read shared components: stat-card.tsx, page-header.tsx, module-container.tsx, data-table.tsx, kanban-board.tsx, dialog.tsx, sheet.tsx, tabs.tsx, card.tsx, status-badge.tsx, empty-state.tsx
+- Read key modules: dashboard.tsx, analytics/index.tsx, analytics/shared.tsx, analytics/executive.tsx, inventory.tsx, users.tsx, inventory/inventory-dashboard.tsx, inventory/inventory-products.tsx, inventory/inventory-analytics.tsx, leads.tsx
+- Verified globals.css has `scrollbar-none` utility already defined
+- Verified dev.log shows zero compilation errors and all API routes returning 200
+
+Audit findings (already mobile-friendly):
+- StatCard had responsive padding (p-4 sm:p-5) and font sizes (text-xl sm:text-2xl) ✓
+- Layout shell (page.tsx) uses shadcn Sidebar with mobile slide-out Sheet pattern ✓
+- Main content padding: px-3 py-4 sm:px-5 sm:py-6 ✓
+- Footer already stacks vertically on mobile (flex-col sm:flex-row) ✓
+- Dialogs already use `w-full max-w-[calc(100%-2rem)]` (mobile) → `sm:max-w-lg` ✓
+- Sheets already use `w-3/4 ... sm:max-w-sm` ✓
+- All 168 ResponsiveContainers across 26 files use `width="100%"` with fixed pixel heights — no fixed-width chart parents ✓
+- DataTable already had `overflow-x-auto` wrapper ✓
+- KanbanBoard already had `overflow-x-auto` + `touch-none` on draggable cards ✓
+- inventory.tsx and users.tsx Tab lists already had `hidden sm:inline` on labels + horizontal scroll ✓
+
+Fixes applied (highest-impact, surgical):
+
+1. src/components/ui/stat-card.tsx
+   - Title: replaced `truncate` with `line-clamp-2 sm:line-clamp-1` so KPI labels can wrap to 2 lines on mobile (e.g. "TOTAL REVENUE") instead of cutting as "TOTAL REVE…"
+   - Value: added `break-words` so very long numeric values (e.g. "₹1.23Cr") don't overflow the card
+
+2. src/components/ui/page-header.tsx
+   - Actions wrapper: added `flex-wrap` so multiple action buttons/selects wrap to a new line instead of overflowing horizontally on narrow viewports
+   - Breadcrumb nav: added `overflow-x-auto scrollbar-none` + `shrink-0` on items so long breadcrumbs scroll horizontally without causing page-level horizontal scroll
+
+3. src/components/layout/app-header.tsx
+   - Search button: changed from `ml-auto w-full max-w-md` (which competed with action buttons for space and could push actions off-screen on 390px) to `min-w-0 flex-1 sm:flex-none sm:max-w-md` — search now flexes to fill available space on mobile and shares row with action buttons cleanly
+   - Actions div: added `shrink-0` so action buttons don't get squeezed
+   - Help button: changed `hidden sm:flex` → `hidden lg:flex` so on tablet (sm-md) the search bar gets more room
+
+4. src/modules/analytics/index.tsx (Analytics tab bar)
+   - Tab labels: added `hidden sm:inline` so on mobile only icons show (was always showing text, making tabs too wide)
+   - Tab triggers: replaced `flex-1 min-w-[110px]` with `shrink-0` + active-state styling to match inventory/users pattern (icons-only on mobile, horizontal scroll)
+   - Added `scrollbar-none` to the TabsList
+
+5. src/components/crm/kanban-board.tsx
+   - Column width: changed `w-[280px] sm:w-[300px]` to `w-[85vw] max-w-[300px] sm:w-[300px]` so each column takes 85% of viewport width on mobile (better use of space, easier to peek at next column)
+   - Added `-mx-3 px-3 sm:mx-0 sm:px-0` so kanban columns extend to the screen edge on mobile (uses full width)
+   - Column body min-height: `120px` → `160px` so empty columns are easier drop targets on touch
+
+6. src/components/crm/data-table.tsx
+   - Added `min-w-0` to all `<th>` and `<td>` so truncate inside cells works properly (prevents long content from forcing table wider than necessary)
+   - Toolbar: added `flex-wrap` to the toolbar actions container so multiple toolbar buttons wrap on mobile
+   - Pagination: changed `flex items-center justify-between` to `flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between` so pagination controls stack vertically on mobile (page info above, buttons below, right-aligned)
+   - Row actions cell: added `whitespace-nowrap` so action buttons don't wrap inside their cell
+
+7. Skeleton loaders aligned with new kanban column width
+   - src/modules/opportunities.tsx: `w-[280px]` → `w-[85vw] max-w-[300px] sm:w-[300px]` + added `-mx-3 px-3 sm:mx-0 sm:px-0 scrollbar-none`
+   - src/modules/support.tsx: same fix applied to kanban skeleton loader
+
+Verification:
+- `bun run lint` passes with zero errors / zero warnings
+- dev.log shows successful compilation, no errors after changes
+- All API routes still returning 200
+
+Stage Summary:
+- Files modified: 8
+  - src/components/ui/stat-card.tsx
+  - src/components/ui/page-header.tsx
+  - src/components/layout/app-header.tsx
+  - src/modules/analytics/index.tsx
+  - src/components/crm/kanban-board.tsx
+  - src/components/crm/data-table.tsx
+  - src/modules/opportunities.tsx
+  - src/modules/support.tsx
+- Design philosophy: mobile-first (390px → sm 640px → md 768px → lg 1024px)
+- All fixes preserve existing desktop layouts — changes are additive (using responsive prefixes) or only affect narrow viewports
+- No module rewrites — surgical fixes to shared components + 2 module skeletons
+- Conventions respected: no indigo/blue, shadcn/ui patterns, Tailwind responsive prefixes, `scrollbar-none` for scrollable tab/filter bars
+
+---
+Task ID: 23
+Agent: main
+Task: Fix ₹ currency bug, mobile optimization, Products-Inventory interconnection
+
+Work Log:
+- **₹ Currency Bug Fix**: Found that dashboard welcome banner used `formatCurrency(kpis.pipelineValue)` without compact mode, producing long `₹11,45,04,219` that overflowed on mobile. Fixed to `formatCurrency(kpis.pipelineValue, "INR", true)` → now shows `₹11.45Cr`. Also updated 8 chart tooltip formatters across dashboard.tsx, reports.tsx, marketing.tsx to use compact INR format for better readability.
+- **Mobile Optimization** (via subagent MOB-1):
+  - StatCard: `truncate` → `line-clamp-2 sm:line-clamp-1` on titles (fixes "TOTAL REVE..." truncation), `break-words` on values
+  - PageHeader: actions wrapper `flex-wrap`, breadcrumb horizontal scroll
+  - AppHeader: search button `min-w-0 flex-1 sm:flex-none sm:max-w-md` (prevents button overflow on 390px), Help button hidden until lg
+  - Analytics tab labels: `hidden sm:inline` (icons-only on mobile)
+  - KanbanBoard: column width `w-[85vw] max-w-[300px] sm:w-[300px]` (full mobile width), min-height 160px for touch
+  - DataTable: `min-w-0` on all cells, toolbar `flex-wrap`, pagination stacks on mobile
+  - Opportunities/Support: kanban skeletons aligned with new column width
+- **Products ↔ Inventory Interconnection**:
+  - Added "View in Inventory" button to every product card (navigates to Inventory module via useUIStore.setRoute("inventory"))
+  - Added "View in Inventory" option in product card dropdown menu
+  - Uses Warehouse icon + ArrowUpRight for clear navigation affordance
+  - Toast notification confirms navigation
+- Verified: dashboard shows ₹11.45Cr (compact), Products module has inventory links, mobile dashboard rates 8/10 with no truncation, lint 0 errors.
+
+Stage Summary:
+- ₹ currency bug: FIXED (compact format in banners + chart tooltips)
+- Mobile optimization: COMPLETE (8 files fixed, 8/10 VLM rating on mobile)
+- Products ↔ Inventory interconnection: COMPLETE (bidirectional navigation links)

@@ -129,8 +129,8 @@ export function OpportunitiesModule() {
       </div>
 
       {loading ? (
-        <div className="flex gap-3 overflow-x-auto pb-2">
-          {STAGES.map((s) => <Skeleton key={s} className="w-[280px] h-96 rounded-xl shrink-0" />)}
+        <div className="flex gap-3 overflow-x-auto pb-2 -mx-3 px-3 sm:mx-0 sm:px-0 scrollbar-none">
+          {STAGES.map((s) => <Skeleton key={s} className="w-[85vw] max-w-[300px] sm:w-[300px] h-96 rounded-xl shrink-0" />)}
         </div>
       ) : (
         <KanbanBoard

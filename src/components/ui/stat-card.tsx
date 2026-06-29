@@ -60,8 +60,8 @@ export function StatCard({
         <CardContent className="relative p-4 sm:p-5">
           <div className="flex items-start justify-between gap-2">
             <div className="space-y-1 min-w-0 flex-1">
-              <p className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wide truncate leading-tight">{title}</p>
-              <p className="text-xl sm:text-2xl font-bold tracking-tight tabular-nums leading-tight">{value}</p>
+              <p className="text-[10px] sm:text-xs font-medium text-muted-foreground uppercase tracking-wide leading-tight line-clamp-2 sm:line-clamp-1">{title}</p>
+              <p className="text-xl sm:text-2xl font-bold tracking-tight tabular-nums leading-tight break-words">{value}</p>
               {subtitle && <p className="text-[11px] sm:text-xs text-muted-foreground truncate">{subtitle}</p>}
             </div>
             <div className={cn(

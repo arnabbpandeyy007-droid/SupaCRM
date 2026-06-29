@@ -169,17 +169,17 @@ export function AnalyticsModule() {
       {/* Sub-tab navigation */}
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as TabId)} className="w-full">
         <div className="sticky top-[8.5rem] z-20 -mx-1 px-1">
-          <TabsList className="bg-muted/60 backdrop-blur-md h-auto flex w-full overflow-x-auto p-1">
+          <TabsList className="bg-muted/60 backdrop-blur-md h-auto flex w-full overflow-x-auto scrollbar-none p-1">
             {TABS.map((t) => {
               const Icon = t.icon
               return (
                 <TabsTrigger
                   key={t.id}
                   value={t.id}
-                  className="flex-1 min-w-[110px] gap-1.5"
+                  className="shrink-0 gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm"
                 >
                   <Icon className="h-3.5 w-3.5" />
-                  <span className="text-xs">{t.label}</span>
+                  <span className="text-xs hidden sm:inline">{t.label}</span>
                 </TabsTrigger>
               )
             })}

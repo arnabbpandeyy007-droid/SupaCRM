@@ -63,7 +63,7 @@ export function AppHeader() {
       {/* Search / Command */}
       <button
         onClick={() => setCommandOpen(true)}
-        className="group relative ml-auto flex h-9 w-full max-w-md items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 text-sm text-foreground/70 transition-all hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 md:ml-4"
+        className="group relative flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 text-sm text-foreground/70 transition-all hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:flex-none sm:max-w-md md:ml-4"
       >
         <Search className="h-4 w-4 shrink-0" />
         <span className="flex-1 text-left truncate">Search or jump to…</span>
@@ -73,7 +73,7 @@ export function AppHeader() {
       </button>
 
       {/* Actions */}
-      <div className="ml-auto flex items-center gap-1 md:ml-2">
+      <div className="flex items-center gap-1 shrink-0 sm:ml-auto md:ml-2">
         {/* Quick create */}
         <Button
           size="sm"
@@ -119,7 +119,7 @@ export function AppHeader() {
         {/* Help */}
         <Tooltip>
           <TooltipTrigger asChild>
-            <Button variant="ghost" size="icon" className="h-9 w-9 hidden sm:flex">
+            <Button variant="ghost" size="icon" className="h-9 w-9 hidden lg:flex">
               <HelpCircle className="h-[18px] w-[18px]" />
             </Button>
           </TooltipTrigger>

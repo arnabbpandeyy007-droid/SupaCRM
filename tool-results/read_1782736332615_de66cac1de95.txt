@@ -1,0 +1,495 @@
+     1→"use client"
+     2→
+     3→import * as React from "react"
+     4→import {
+     5→  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Legend, Line,
+     6→  Pie, PieChart, PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer,
+     7→  Tooltip, XAxis, YAxis,
+     8→} from "recharts"
+     9→import {
+    10→  DollarSign, TrendingUp, Clock, Target, BarChart3, PieChart as PieIcon,
+    11→  Activity, Boxes, Warehouse as WHIcon, Truck, Flame, Sparkles, Gauge,
+    12→} from "lucide-react"
+    13→import { motion } from "framer-motion"
+    14→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+    15→import { StatCard } from "@/components/ui/stat-card"
+    16→import { StatusBadge } from "@/components/ui/status-badge"
+    17→import { Skeleton } from "@/components/ui/skeleton"
+    18→import { Badge } from "@/components/ui/badge"
+    19→import { Button } from "@/components/ui/button"
+    20→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+    21→import { getInventoryKPIs, getInventoryCharts } from "@/lib/inventory-data"
+    22→import { formatCurrency, formatNumber } from "@/lib/format"
+    23→import { cn } from "@/lib/utils"
+    24→
+    25→const PIE_COLORS = [
+    26→  "oklch(0.62 0.15 162)", "oklch(0.75 0.16 80)", "oklch(0.6 0.18 300)",
+    27→  "oklch(0.65 0.2 30)", "oklch(0.6 0.13 230)", "oklch(0.7 0.17 195)",
+    28→  "oklch(0.72 0.21 350)", "oklch(0.68 0.14 145)",
+    29→]
+    30→
+    31→const AGING_COLORS = ["oklch(0.62 0.15 162)", "oklch(0.7 0.16 80)", "oklch(0.7 0.18 50)", "oklch(0.65 0.22 20)"]
+    32→
+    33→// 7 days x 24 hours activity heatmap (mock)
+    34→const HEATMAP_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    35→const HEATMAP_DATA = HEATMAP_DAYS.map((day, di) =>
+    36→  Array.from({ length: 24 }).map((_, h) => {
+    37→    // Higher activity during 9-18h weekdays, lower on weekends
+    38→    const peak = h >= 9 && h <= 18 ? 0.6 : h >= 7 && h <= 21 ? 0.3 : 0.1
+    39→    const weekend = di >= 5 ? 0.3 : 1
+    40→    const noise = Math.sin(h * 0.7 + di) * 0.15 + Math.random() * 0.15
+    41→    return Math.min(1, Math.max(0, peak * weekend + noise))
+    42→  })
+    43→)
+    44→
+    45→function heatColor(v: number): string {
+    46→  // emerald → amber → rose for intensity (no indigo/blue)
+    47→  if (v < 0.15) return "oklch(0.96 0.01 162 / 0.4)"
+    48→  if (v < 0.35) return "oklch(0.85 0.10 162 / 0.6)"
+    49→  if (v < 0.55) return "oklch(0.72 0.14 162 / 0.8)"
+    50→  if (v < 0.75) return "oklch(0.78 0.16 80 / 0.85)"
+    51→  return "oklch(0.7 0.2 30 / 0.9)"
+    52→}
+    53→
+    54→export function InventoryAnalytics() {
+    55→  const kpis = getInventoryKPIs()
+    56→  const charts = getInventoryCharts()
+    57→  const [loading, setLoading] = React.useState(true)
+    58→  const [range, setRange] = React.useState("12m")
+    59→
+    60→  React.useEffect(() => {
+    61→    const t = setTimeout(() => setLoading(false), 600)
+    62→    return () => clearTimeout(t)
+    63→  }, [])
+    64→
+    65→  const roi = kpis.inventoryProfit / kpis.inventoryCost * 100
+    66→  const roiChange = 6.4
+    67→
+    68→  if (loading) {
+    69→    return (
+    70→      <div className="space-y-5">
+    71→        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+    72→          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
+    73→        </div>
+    74→        <div className="grid gap-4 lg:grid-cols-3">
+    75→          <Skeleton className="h-[300px] rounded-xl lg:col-span-2" />
+    76→          <Skeleton className="h-[300px] rounded-xl" />
+    77→        </div>
+    78→        <div className="grid gap-4 lg:grid-cols-2">
+    79→          <Skeleton className="h-[300px] rounded-xl" />
+    80→          <Skeleton className="h-[300px] rounded-xl" />
+    81→        </div>
+    82→        <Skeleton className="h-[400px] rounded-xl" />
+    83→      </div>
+    84→    )
+    85→  }
+    86→
+    87→  return (
+    88→    <div className="space-y-5">
+    89→      {/* Header bar */}
+    90→      <motion.div
+    91→        initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}
+    92→        className="relative overflow-hidden rounded-2xl gradient-brand p-5 text-white shadow-brand"
+    93→      >
+    94→        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.25),transparent_55%)]" />
+    95→        <div className="absolute -right-8 -top-8 h-40 w-40 rounded-full bg-amber-400/20 blur-2xl" />
+    96→        <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    97→          <div className="space-y-1">
+    98→            <span className="text-xs font-semibold uppercase tracking-wider text-white/80 flex items-center gap-1.5">
+    99→              <BarChart3 className="h-3.5 w-3.5" /> Power BI Inventory Analytics
+   100→            </span>
+   101→            <h2 className="text-xl sm:text-2xl font-bold">Advanced Analytics & Insights</h2>
+   102→            <p className="text-sm text-white/80 max-w-xl">
+   103→              Deep-dive into inventory performance, classifications, aging, supplier KPIs & operational heatmaps.
+   104→            </p>
+   105→          </div>
+   106→          <div className="flex items-center gap-2">
+   107→            <div className="rounded-xl bg-white/15 px-4 py-2 backdrop-blur-sm">
+   108→              <p className="text-[10px] uppercase tracking-wide text-white/70">Inventory ROI</p>
+   109→              <p className="text-2xl font-bold">{roi.toFixed(1)}%</p>
+   110→            </div>
+   111→            <div className="rounded-xl bg-white/15 px-4 py-2 backdrop-blur-sm">
+   112→              <p className="text-[10px] uppercase tracking-wide text-white/70">Health Score</p>
+   113→              <p className="text-2xl font-bold">82<span className="text-sm text-white/70">/100</span></p>
+   114→            </div>
+   115→          </div>
+   116→        </div>
+   117→      </motion.div>
+   118→
+   119→      {/* Filter row */}
+   120→      <div className="flex flex-wrap items-center justify-between gap-2">
+   121→        <div className="flex items-center gap-2">
+   122→          <Badge variant="outline" className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/20">
+   123→            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 mr-1" /> Live data · synced 2 min ago
+   124→          </Badge>
+   125→          <Badge variant="outline" className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/20">
+   126→            <Sparkles className="h-3 w-3 mr-1" /> AI-powered
+   127→          </Badge>
+   128→        </div>
+   129→        <Select value={range} onValueChange={setRange}>
+   130→          <SelectTrigger size="sm" className="w-32">
+   131→            <SelectValue placeholder="Range" />
+   132→          </SelectTrigger>
+   133→          <SelectContent>
+   134→            <SelectItem value="3m">Last 3 months</SelectItem>
+   135→            <SelectItem value="6m">Last 6 months</SelectItem>
+   136→            <SelectItem value="12m">Last 12 months</SelectItem>
+   137→            <SelectItem value="ytd">Year to date</SelectItem>
+   138→          </SelectContent>
+   139→        </Select>
+   140→      </div>
+   141→
+   142→      {/* KPI Row */}
+   143→      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+   144→        <StatCard title="Inventory Value" value={formatCurrency(kpis.inventoryValue, "INR", true)} icon={DollarSign} change={12.5} changeLabel="vs last month" gradient="brand" delay={0} />
+   145→        <StatCard title="Turnover Ratio" value={`${kpis.inventoryTurnover}x`} icon={TrendingUp} change={3.2} changeLabel="annualised" gradient="amber" delay={0.05} />
+   146→        <StatCard title="Days Inventory (DIO)" value={`${kpis.dio}d`} icon={Clock} change={-4.8} changeLabel="faster turnover" gradient="violet" delay={0.1} />
+   147→        <StatCard title="Forecast Accuracy" value={`${kpis.forecastAccuracy}%`} icon={Target} change={1.5} changeLabel="AI model v3.2" gradient="teal" delay={0.15} />
+   148→      </div>
+   149→
+   150→      {/* Row 1: Inventory Value Trend + ABC Analysis */}
+   151→      <div className="grid gap-4 lg:grid-cols-3">
+   152→        <Card className="lg:col-span-2">
+   153→          <CardHeader className="pb-2 flex-row items-center justify-between">
+   154→            <div>
+   155→              <CardTitle className="text-base flex items-center gap-2">
+   156→                <Activity className="h-4 w-4 text-primary" /> Inventory Value Trend
+   157→              </CardTitle>
+   158→              <CardDescription className="text-xs">12-month inventory value & cost</CardDescription>
+   159→            </div>
+   160→            <div className="flex items-center gap-3 text-xs">
+   161→              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-primary" />Value</span>
+   162→              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-amber-400" />Cost</span>
+   163→            </div>
+   164→          </CardHeader>
+   165→          <CardContent>
+   166→            <ResponsiveContainer width="100%" height={280}>
+   167→              <AreaChart data={charts.valueTrend} margin={{ top: 5, right: 5, left: -10, bottom: 0 }}>
+   168→                <defs>
+   169→                  <linearGradient id="anaValGrad" x1="0" y1="0" x2="0" y2="1">
+   170→                    <stop offset="5%" stopColor="oklch(0.62 0.15 162)" stopOpacity={0.45} />
+   171→                    <stop offset="95%" stopColor="oklch(0.62 0.15 162)" stopOpacity={0} />
+   172→                  </linearGradient>
+   173→                  <linearGradient id="anaCostGrad" x1="0" y1="0" x2="0" y2="1">
+   174→                    <stop offset="5%" stopColor="oklch(0.75 0.16 80)" stopOpacity={0.3} />
+   175→                    <stop offset="95%" stopColor="oklch(0.75 0.16 80)" stopOpacity={0} />
+   176→                  </linearGradient>
+   177→                </defs>
+   178→                <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
+   179→                <XAxis dataKey="month" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
+   180→                <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 10000000 ? `₹${(v / 10000000).toFixed(0)}Cr` : `₹${(v / 100000).toFixed(0)}L`} />
+   181→                <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} formatter={(v: number) => formatCurrency(v, "INR", true)} />
+   182→                <Area type="monotone" dataKey="value" stroke="oklch(0.62 0.15 162)" strokeWidth={2.5} fill="url(#anaValGrad)" name="Inventory Value" />
+   183→                <Area type="monotone" dataKey="cost" stroke="oklch(0.75 0.16 80)" strokeWidth={2} fill="url(#anaCostGrad)" name="Cost" />
+   184→              </AreaChart>
+   185→            </ResponsiveContainer>
+   186→          </CardContent>
+   187→        </Card>
+   188→
+   189→        <Card>
+   190→          <CardHeader className="pb-2">
+   191→            <CardTitle className="text-base flex items-center gap-2">
+   192→              <PieIcon className="h-4 w-4 text-primary" /> ABC Analysis
+   193→            </CardTitle>
+   194→            <CardDescription className="text-xs">Pareto value classification</CardDescription>
+   195→          </CardHeader>
+   196→          <CardContent>
+   197→            <ResponsiveContainer width="100%" height={180}>
+   198→              <PieChart>
+   199→                <Pie data={charts.abcAnalysis} dataKey="value" nameKey="class" cx="50%" cy="50%" innerRadius={50} outerRadius={75} paddingAngle={3} stroke="none" label={(e) => `${e.class}`}>
+   200→                  {charts.abcAnalysis.map((_, i) => <Cell key={i} fill={PIE_COLORS[i]} />)}
+   201→                </Pie>
+   202→                <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} formatter={(v: number) => formatCurrency(v, "INR", true)} />
+   203→              </PieChart>
+   204→            </ResponsiveContainer>
+   205→            <div className="mt-2 space-y-1.5">
+   206→              {charts.abcAnalysis.map((a, i) => (
+   207→                <div key={a.class} className="flex items-center gap-2 text-xs">
+   208→                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: PIE_COLORS[i] }} />
+   209→                  <span className="text-muted-foreground">Class {a.class} — {a.class === "A" ? "High value" : a.class === "B" ? "Medium" : "Low value"}</span>
+   210→                  <span className="ml-auto font-medium">{a.count} items</span>
+   211→                  <span className="text-muted-foreground tabular-nums w-16 text-right">{formatCurrency(a.value, "INR", true)}</span>
+   212→                </div>
+   213→              ))}
+   214→            </div>
+   215→          </CardContent>
+   216→        </Card>
+   217→      </div>
+   218→
+   219→      {/* Row 2: FSN + Aging */}
+   220→      <div className="grid gap-4 lg:grid-cols-2">
+   221→        <Card>
+   222→          <CardHeader className="pb-2 flex-row items-center justify-between">
+   223→            <div>
+   224→              <CardTitle className="text-base flex items-center gap-2">
+   225→                <Boxes className="h-4 w-4 text-primary" /> FSN Analysis
+   226→              </CardTitle>
+   227→              <CardDescription className="text-xs">Fast / Slow / Non-moving classification</CardDescription>
+   228→            </div>
+   229→            <StatusBadge tone="brand" size="sm">By movement</StatusBadge>
+   230→          </CardHeader>
+   231→          <CardContent>
+   232→            <ResponsiveContainer width="100%" height={240}>
+   233→              <BarChart data={charts.fsnAnalysis} layout="vertical" margin={{ top: 5, right: 20, left: 10, bottom: 0 }}>
+   234→                <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" horizontal={false} />
+   235→                <XAxis type="number" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
+   236→                <YAxis type="category" dataKey="class" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} width={90} />
+   237→                <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} />
+   238→                <Bar dataKey="count" radius={[0, 6, 6, 0]}>
+   239→                  {charts.fsnAnalysis.map((_, i) => <Cell key={i} fill={PIE_COLORS[i]} />)}
+   240→                </Bar>
+   241→              </BarChart>
+   242→            </ResponsiveContainer>
+   243→          </CardContent>
+   244→        </Card>
+   245→
+   246→        <Card>
+   247→          <CardHeader className="pb-2">
+   248→            <CardTitle className="text-base flex items-center gap-2">
+   249→              <Clock className="h-4 w-4 text-primary" /> Inventory Aging
+   250→            </CardTitle>
+   251→            <CardDescription className="text-xs">Stock value by age bucket</CardDescription>
+   252→          </CardHeader>
+   253→          <CardContent>
+   254→            <ResponsiveContainer width="100%" height={240}>
+   255→              <BarChart data={charts.aging} margin={{ top: 5, right: 10, left: -10, bottom: 0 }}>
+   256→                <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
+   257→                <XAxis dataKey="range" tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
+   258→                <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 10000000 ? `₹${(v / 10000000).toFixed(0)}Cr` : `₹${(v / 100000).toFixed(0)}L`} />
+   259→                <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} formatter={(v: number) => formatCurrency(v, "INR", true)} />
+   260→                <Bar dataKey="value" radius={[6, 6, 0, 0]}>
+   261→                  {charts.aging.map((_, i) => <Cell key={i} fill={AGING_COLORS[i]} />)}
+   262→                </Bar>
+   263→              </BarChart>
+   264→            </ResponsiveContainer>
+   265→            <div className="mt-2 grid grid-cols-4 gap-2">
+   266→              {charts.aging.map((a, i) => (
+   267→                <div key={a.range} className="rounded-lg bg-muted/40 p-2">
+   268→                  <div className="flex items-center gap-1">
+   269→                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: AGING_COLORS[i] }} />
+   270→                    <span className="text-[9px] text-muted-foreground">{a.range}</span>
+   271→                  </div>
+   272→                  <p className="text-xs font-bold tabular-nums mt-0.5">{formatCurrency(a.value, "INR", true)}</p>
+   273→                  <p className="text-[10px] text-muted-foreground">{a.count} items</p>
+   274→                </div>
+   275→              ))}
+   276→            </div>
+   277→          </CardContent>
+   278→        </Card>
+   279→      </div>
+   280→
+   281→      {/* Row 3: Warehouse Comparison + Supplier Performance */}
+   282→      <div className="grid gap-4 lg:grid-cols-2">
+   283→        <Card>
+   284→          <CardHeader className="pb-2">
+   285→            <CardTitle className="text-base flex items-center gap-2">
+   286→              <WHIcon className="h-4 w-4 text-primary" /> Warehouse Comparison
+   287→            </CardTitle>
+   288→            <CardDescription className="text-xs">Capacity utilization by warehouse</CardDescription>
+   289→          </CardHeader>
+   290→          <CardContent>
+   291→            <ResponsiveContainer width="100%" height={260}>
+   292→              <BarChart data={charts.warehouseUtil} layout="vertical" margin={{ top: 5, right: 30, left: 0, bottom: 0 }}>
+   293→                <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" horizontal={false} />
+   294→                <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} unit="%" />
+   295→                <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} width={70} />
+   296→                <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} formatter={(v: number) => `${v}% utilized`} />
+   297→                <Bar dataKey="utilized" radius={[0, 6, 6, 0]} barSize={18}>
+   298→                  {charts.warehouseUtil.map((w, i) => (
+   299→                    <Cell key={i} fill={w.utilized > 90 ? "oklch(0.65 0.22 20)" : w.utilized > 80 ? "oklch(0.75 0.16 80)" : "oklch(0.62 0.15 162)"} />
+   300→                  ))}
+   301→                </Bar>
+   302→              </BarChart>
+   303→            </ResponsiveContainer>
+   304→          </CardContent>
+   305→        </Card>
+   306→
+   307→        <Card>
+   308→          <CardHeader className="pb-2 flex-row items-center justify-between">
+   309→            <div>
+   310→              <CardTitle className="text-base flex items-center gap-2">
+   311→                <Gauge className="h-4 w-4 text-primary" /> Supplier Performance
+   312→              </CardTitle>
+   313→              <CardDescription className="text-xs">On-time delivery vs quality rate (%)</CardDescription>
+   314→            </div>
+   315→            <div className="flex items-center gap-3 text-xs">
+   316→              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-primary" />On-time</span>
+   317→              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-amber-400" />Quality</span>
+   318→            </div>
+   319→          </CardHeader>
+   320→          <CardContent>
+   321→            <ResponsiveContainer width="100%" height={260}>
+   322→              <RadarChart data={charts.supplierPerf} outerRadius={90}>
+   323→                <PolarGrid stroke="oklch(0.9 0 0 / 0.6)" />
+   324→                <PolarAngleAxis dataKey="name" tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" />
+   325→                <Radar name="On-time %" dataKey="onTime" stroke="oklch(0.62 0.15 162)" fill="oklch(0.62 0.15 162)" fillOpacity={0.4} strokeWidth={2} />
+   326→                <Radar name="Quality %" dataKey="quality" stroke="oklch(0.75 0.16 80)" fill="oklch(0.75 0.16 80)" fillOpacity={0.3} strokeWidth={2} />
+   327→                <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} />
+   328→              </RadarChart>
+   329→            </ResponsiveContainer>
+   330→          </CardContent>
+   331→        </Card>
+   332→      </div>
+   333→
+   334→      {/* Row 4: Purchase Trend + Category Analysis */}
+   335→      <div className="grid gap-4 lg:grid-cols-2">
+   336→        <Card>
+   337→          <CardHeader className="pb-2 flex-row items-center justify-between">
+   338→            <div>
+   339→              <CardTitle className="text-base flex items-center gap-2">
+   340→                <Truck className="h-4 w-4 text-primary" /> Purchase Trend
+   341→              </CardTitle>
+   342→              <CardDescription className="text-xs">PO count vs value (6 months)</CardDescription>
+   343→            </div>
+   344→            <div className="flex items-center gap-3 text-xs">
+   345→              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-primary" />Count</span>
+   346→              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-amber-400" />Value</span>
+   347→            </div>
+   348→          </CardHeader>
+   349→          <CardContent>
+   350→            <ResponsiveContainer width="100%" height={260}>
+   351→              <ComposedChart data={charts.purchaseTrend} margin={{ top: 5, right: 5, left: -10, bottom: 0 }}>
+   352→                <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
+   353→                <XAxis dataKey="month" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
+   354→                <YAxis yAxisId="left" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
+   355→                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 10000000 ? `₹${(v / 10000000).toFixed(0)}Cr` : `₹${(v / 100000).toFixed(0)}L`} />
+   356→                <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} />
+   357→                <Legend wrapperStyle={{ fontSize: 11 }} />
+   358→                <Bar yAxisId="left" dataKey="count" fill="oklch(0.62 0.15 162)" name="PO Count" radius={[6, 6, 0, 0]} barSize={22} />
+   359→                <Line yAxisId="right" type="monotone" dataKey="value" stroke="oklch(0.75 0.16 80)" strokeWidth={2.5} dot={{ r: 4 }} name="PO Value" />
+   360→              </ComposedChart>
+   361→            </ResponsiveContainer>
+   362→          </CardContent>
+   363→        </Card>
+   364→
+   365→        <Card>
+   366→          <CardHeader className="pb-2">
+   367→            <CardTitle className="text-base flex items-center gap-2">
+   368→              <BarChart3 className="h-4 w-4 text-primary" /> Category Analysis
+   369→            </CardTitle>
+   370→            <CardDescription className="text-xs">Product count by category</CardDescription>
+   371→          </CardHeader>
+   372→          <CardContent>
+   373→            <ResponsiveContainer width="100%" height={260}>
+   374→              <BarChart data={charts.categoryDist} margin={{ top: 5, right: 10, left: -15, bottom: 30 }}>
+   375→                <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
+   376→                <XAxis dataKey="name" tick={{ fontSize: 9 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} angle={-30} textAnchor="end" interval={0} />
+   377→                <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
+   378→                <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} />
+   379→                <Bar dataKey="value" radius={[6, 6, 0, 0]} barSize={26}>
+   380→                  {charts.categoryDist.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
+   381→                </Bar>
+   382→              </BarChart>
+   383→            </ResponsiveContainer>
+   384→          </CardContent>
+   385→        </Card>
+   386→      </div>
+   387→
+   388→      {/* Row 5: Activity Heatmap + ROI card */}
+   389→      <div className="grid gap-4 lg:grid-cols-3">
+   390→        <Card className="lg:col-span-2">
+   391→          <CardHeader className="pb-2 flex-row items-center justify-between">
+   392→            <div>
+   393→              <CardTitle className="text-base flex items-center gap-2">
+   394→                <Flame className="h-4 w-4 text-primary" /> Activity Heatmap
+   395→              </CardTitle>
+   396→              <CardDescription className="text-xs">Stock movement intensity · 7 days × 24 hours</CardDescription>
+   397→            </div>
+   398→            <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+   399→              Less
+   400→              <div className="flex items-center gap-0.5">
+   401→                {[0.1, 0.3, 0.5, 0.7, 0.9].map((v) => (
+   402→                  <span key={v} className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: heatColor(v) }} />
+   403→                ))}
+   404→              </div>
+   405→              More
+   406→            </div>
+   407→          </CardHeader>
+   408→          <CardContent>
+   409→            <div className="space-y-1">
+   410→              <div className="flex items-center pl-10">
+   411→                <div className="grid grid-cols-24 gap-0.5 flex-1" style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }}>
+   412→                  {[0, 3, 6, 9, 12, 15, 18, 21].map(h => (
+   413→                    <div key={h} className="text-[8px] text-muted-foreground col-span-3 text-center">{h}h</div>
+   414→                  ))}
+   415→                </div>
+   416→              </div>
+   417→              {HEATMAP_DATA.map((row, di) => (
+   418→                <div key={di} className="flex items-center gap-1">
+   419→                  <div className="w-8 text-[9px] text-muted-foreground font-medium shrink-0">{HEATMAP_DAYS[di]}</div>
+   420→                  <div className="grid gap-0.5 flex-1" style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }}>
+   421→                    {row.map((v, h) => (
+   422→                      <motion.div
+   423→                        key={h}
+   424→                        initial={{ opacity: 0, scale: 0.6 }}
+   425→                        animate={{ opacity: 1, scale: 1 }}
+   426→                        transition={{ delay: di * 0.04 + h * 0.005, duration: 0.2 }}
+   427→                        whileHover={{ scale: 1.4, zIndex: 10 }}
+   428→                        title={`${HEATMAP_DAYS[di]} ${h}:00 — ${Math.round(v * 100)}% activity`}
+   429→                        className="aspect-square rounded-sm cursor-pointer transition-transform"
+   430→                        style={{ backgroundColor: heatColor(v) }}
+   431→                      />
+   432→                    ))}
+   433→                  </div>
+   434→                </div>
+   435→              ))}
+   436→            </div>
+   437→            <div className="mt-3 pt-3 border-t flex flex-wrap items-center justify-between gap-2 text-xs">
+   438→              <div className="flex items-center gap-4">
+   439→                <div>
+   440→                  <span className="text-muted-foreground">Peak: </span>
+   441→                  <span className="font-semibold">Fri 14:00</span>
+   442→                </div>
+   443→                <div>
+   444→                  <span className="text-muted-foreground">Avg/day: </span>
+   445→                  <span className="font-semibold">187 movements</span>
+   446→                </div>
+   447→                <div>
+   448→                  <span className="text-muted-foreground">Total: </span>
+   449→                  <span className="font-semibold">{formatNumber(1312)}</span>
+   450→                </div>
+   451→              </div>
+   452→              <StatusBadge tone="success" size="sm" dot>+18% vs last week</StatusBadge>
+   453→            </div>
+   454→          </CardContent>
+   455→        </Card>
+   456→
+   457→        <Card className="relative overflow-hidden">
+   458→          <div className="absolute inset-0 bg-gradient-to-br from-primary/10 via-amber-500/5 to-transparent" />
+   459→          <CardHeader className="relative pb-2">
+   460→            <CardTitle className="text-base flex items-center gap-2">
+   461→              <TrendingUp className="h-4 w-4 text-primary" /> Inventory ROI
+   462→            </CardTitle>
+   463→            <CardDescription className="text-xs">Return on inventory investment</CardDescription>
+   464→          </CardHeader>
+   465→          <CardContent className="relative space-y-3">
+   466→            <div>
+   467→              <p className="text-4xl font-bold tabular-nums">{roi.toFixed(1)}<span className="text-xl text-muted-foreground">%</span></p>
+   468→              <p className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1">
+   469→                <TrendingUp className="h-3 w-3" /> +{roiChange}% vs last quarter
+   470→              </p>
+   471→            </div>
+   472→            <div className="space-y-2">
+   473→              <div className="rounded-lg bg-muted/40 p-2.5">
+   474→                <p className="text-[10px] uppercase text-muted-foreground">Profit Potential</p>
+   475→                <p className="text-lg font-bold text-emerald-600 dark:text-emerald-400">{formatCurrency(kpis.inventoryProfit, "INR", true)}</p>
+   476→              </div>
+   477→              <div className="rounded-lg bg-muted/40 p-2.5">
+   478→                <p className="text-[10px] uppercase text-muted-foreground">Holding Cost / Month</p>
+   479→                <p className="text-lg font-bold text-rose-600 dark:text-rose-400">{formatCurrency(kpis.avgHoldingCost, "INR", true)}</p>
+   480→              </div>
+   481→              <div className="rounded-lg bg-muted/40 p-2.5">
+   482→                <p className="text-[10px] uppercase text-muted-foreground">Net Annualized ROI</p>
+   483→                <p className="text-lg font-bold">{(roi * 1.2).toFixed(1)}%</p>
+   484→              </div>
+   485→            </div>
+   486→            <Button className="w-full" variant="outline" size="sm">
+   487→              View detailed ROI report
+   488→            </Button>
+   489→          </CardContent>
+   490→        </Card>
+   491→      </div>
+   492→    </div>
+   493→  )
+   494→}
+   495→
