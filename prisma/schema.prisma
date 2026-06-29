@@ -1,0 +1,346 @@
+// SupaBuyer CRM — Prisma Schema
+// SQLite-compatible enterprise CRM data model
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// Core CRM Models
+// ============================================================
+
+model Lead {
+  id            String   @id @default(cuid())
+  firstName     String
+  lastName      String
+  email         String
+  phone         String?
+  company       String?
+  title         String?
+  source        String   @default("Website") // Website, Referral, Cold Call, Social, Event, Email, Ads
+  status        String   @default("New") // New, Contacted, Qualified, Proposal, Negotiation, Won, Lost
+  score         Int      @default(0) // 0-100 lead score
+  estimatedValue Float   @default(0)
+  currency      String   @default("USD")
+  ownerId       String?
+  tags          String?  // comma separated
+  industry      String?
+  country       String?
+  city          String?
+  notes         String?
+  lastContacted DateTime?
+  convertedAt   DateTime?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  activities    Activity[]
+  tasks         Task[]
+  conversions   LeadConversion[]
+
+  @@index([status])
+  @@index([source])
+  @@index([ownerId])
+}
+
+model LeadConversion {
+  id          String   @id @default(cuid())
+  leadId      String
+  lead        Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  customerId  String?
+  contactId   String?
+  opportunityId String?
+  convertedBy String?
+  createdAt   DateTime @default(now())
+}
+
+model Customer {
+  id            String   @id @default(cuid())
+  name          String
+  type          String   @default("Individual") // Individual, Company
+  email         String?
+  phone         String?
+  website       String?
+  industry      String?
+  employees     Int?
+  annualRevenue Float?
+  gstNumber     String?
+  billingAddress String?
+  shippingAddress String?
+  country       String?
+  city          String?
+  status        String   @default("Active") // Active, Inactive, Churned, Prospect
+  segment       String?  // Enterprise, SMB, Startup, VIP
+  healthScore   Int      @default(75) // 0-100
+  lifetimeValue Float   @default(0)
+  currency      String   @default("USD")
+  ownerId       String?
+  parentId      String?  // parent company
+  tags          String?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  contacts      Contact[]
+  opportunities Opportunity[]
+  activities    Activity[]
+  tickets       Ticket[]
+  quotations    Quotation[]
+  orders        SalesOrder[]
+
+  @@index([status])
+  @@index([segment])
+}
+
+model Contact {
+  id          String   @id @default(cuid())
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  firstName   String
+  lastName    String
+  email       String
+  phone       String?
+  mobile      String?
+  title       String?
+  department  String?
+  linkedin    String?
+  twitter     String?
+  isPrimary   Boolean  @default(false)
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([customerId])
+}
+
+model Opportunity {
+  id           String   @id @default(cuid())
+  title        String
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  contactId    String?
+  value        Float    @default(0)
+  currency     String   @default("USD")
+  stage        String   @default("Prospecting") // Prospecting, Qualification, Proposal, Negotiation, Closed Won, Closed Lost
+  probability  Int      @default(10) // 0-100
+  expectedClose DateTime?
+  source       String?
+  competitors  String?
+  products     String?  // comma separated product ids
+  ownerId      String?
+  type         String   @default("New Business") // New Business, Expansion, Renewal, Upsell
+  lostReason   String?
+  wonAt        DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  activities   Activity[]
+  quotations   Quotation[]
+  orders       SalesOrder[]
+
+  @@index([stage])
+  @@index([ownerId])
+}
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  sku         String   @unique
+  category    String
+  description String?
+  price       Float    @default(0)
+  cost        Float    @default(0)
+  currency    String   @default("USD")
+  unit        String   @default("Each")
+  stock       Int      @default(0)
+  reorderLevel Int     @default(10)
+  taxRate      Float    @default(0)
+  image       String?
+  status      String   @default("Active") // Active, Inactive, Discontinued
+  tags        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category])
+  @@index([status])
+}
+
+model Quotation {
+  id           String   @id @default(cuid())
+  number       String   @unique
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  opportunityId String?
+  opportunity  Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  subject      String
+  status       String   @default("Draft") // Draft, Sent, Accepted, Rejected, Expired, Invoiced
+  subtotal     Float    @default(0)
+  discount     Float    @default(0)
+  tax          Float    @default(0)
+  total        Float    @default(0)
+  currency     String   @default("USD")
+  validUntil   DateTime?
+  terms        String?
+  notes        String?
+  items        String   @default("[]") // JSON array of line items
+  ownerId      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status])
+  @@index([customerId])
+}
+
+model SalesOrder {
+  id           String   @id @default(cuid())
+  number       String   @unique
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  opportunityId String?
+  opportunity  Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  quotationId  String?
+  status       String   @default("Pending") // Pending, Confirmed, Processing, Shipped, Delivered, Cancelled
+  subtotal     Float    @default(0)
+  tax          Float    @default(0)
+  total        Float    @default(0)
+  currency     String   @default("USD")
+  deliveryDate DateTime?
+  items        String   @default("[]")
+  ownerId      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([status])
+}
+
+model Task {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  priority    String   @default("Medium") // Low, Medium, High, Urgent
+  status      String   @default("Open") // Open, In Progress, Completed, Cancelled
+  type        String   @default("Task") // Task, Call, Meeting, Email, Follow-up
+  dueDate     DateTime?
+  reminderAt  DateTime?
+  assigneeId  String?
+  ownerId     String?
+  leadId      String?
+  lead        Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  customerId  String?
+  relatedType String?  // Lead, Customer, Opportunity, Ticket
+  relatedId   String?
+  isRecurring Boolean  @default(false)
+  recurrence  String?
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([assigneeId])
+  @@index([dueDate])
+}
+
+model Activity {
+  id          String   @id @default(cuid())
+  type        String   @default("Note") // Call, Email, Meeting, SMS, WhatsApp, Note, Task, Quote, Visit
+  title       String
+  description String?
+  direction   String?  // Incoming, Outgoing
+  duration    Int?     // minutes
+  outcome     String?
+  leadId      String?
+  lead        Lead?    @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  opportunityId String?
+  opportunity Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  performedBy String?
+  occurredAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([type])
+  @@index([occurredAt])
+}
+
+model Ticket {
+  id          String   @id @default(cuid())
+  number      String   @unique
+  subject     String
+  description String?
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  contactId   String?
+  priority    String   @default("Medium") // Low, Medium, High, Urgent
+  status      String   @default("Open") // Open, In Progress, On Hold, Resolved, Closed
+  category    String?  // Billing, Technical, General, Product, Service
+  channel     String   @default("Email") // Email, Phone, Chat, Web, Social
+  slaDue      DateTime?
+  assigneeId  String?
+  resolution  String?
+  firstResponseAt DateTime?
+  resolvedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+  @@index([priority])
+}
+
+model Campaign {
+  id          String   @id @default(cuid())
+  name        String
+  type        String   @default("Email") // Email, SMS, WhatsApp, Social, Multi-channel
+  status      String   @default("Draft") // Draft, Active, Paused, Completed, Scheduled
+  channel     String   @default("Email")
+  objective   String?  // Lead Generation, Engagement, Retention, Promotion
+  budget      Float    @default(0)
+  spent       Float    @default(0)
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  leads       Int      @default(0)
+  conversions Int      @default(0)
+  revenue     Float    @default(0)
+  startDate   DateTime?
+  endDate     DateTime?
+  ownerId     String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([status])
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  userId      String?
+  userName    String?
+  action      String   // CREATE, UPDATE, DELETE, LOGIN, LOGOUT
+  entity      String   // Lead, Customer, Opportunity...
+  entityId    String?
+  details     String?
+  ipAddress   String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([entity])
+  @@index([createdAt])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String?
+  title       String
+  message     String
+  type        String   @default("info") // info, success, warning, error
+  category    String   @default("System") // System, Lead, Deal, Task, Alert, Mention
+  read        Boolean  @default(false)
+  actionUrl   String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([read])
+}
