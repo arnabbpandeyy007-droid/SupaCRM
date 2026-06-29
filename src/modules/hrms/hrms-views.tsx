@@ -20,10 +20,11 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { KanbanBoard, type KanbanColumn } from "@/components/crm/kanban-board"
 import {
   EMPLOYEES, DEPARTMENTS, LEAVE_REQUESTS, PERFORMANCE_REVIEWS, JOB_POSTINGS, APPLICANTS,
   TRAINING_PROGRAMS, ROLES, PERMISSION_MODULES, PERMISSION_ACTIONS, PERMISSION_MATRIX,
-  generateTodayAttendance, getWorkforceDistributions, getHRKPIs, type Employee,
+  generateTodayAttendance, getWorkforceDistributions, getHRKPIs, type Employee, type Applicant,
 } from "@/lib/hrms-data"
 import { formatCurrency, formatDate, formatRelative, initials } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -453,48 +454,71 @@ export function HRMSRecruitment() {
   const stageColors: Record<string, string> = {
     Applied: "bg-muted-foreground", Screening: "bg-sky-500", Interview: "bg-amber-500", Offer: "bg-violet-500", Hired: "bg-emerald-500", Rejected: "bg-rose-500",
   }
+  const [applicants, setApplicants] = React.useState<Applicant[]>(APPLICANTS)
+
+  const moveApplicant = (id: string, _from: string, to: string) => {
+    setApplicants(aps => aps.map(a => a.id === id ? { ...a, stage: to as Applicant["stage"] } : a))
+    const ap = applicants.find(a => a.id === id)
+    toast.success(`${ap?.name || "Applicant"} moved to ${to}`)
+  }
+
+  const columns: KanbanColumn<Applicant>[] = stages.map(stage => ({
+    id: stage,
+    title: stage,
+    color: stageColors[stage],
+    items: applicants.filter(a => a.stage === stage),
+  }))
 
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard title="Open Positions" value={JOB_POSTINGS.filter(j => j.status === "Open").length} icon={Briefcase} gradient="brand" subtitle="Active hiring" />
-        <StatCard title="Total Applicants" value={JOB_POSTINGS.reduce((s, j) => s + j.applicants, 0)} icon={Users} gradient="amber" subtitle="All positions" />
-        <StatCard title="Interviews" value={JOB_POSTINGS.reduce((s, j) => s + j.interviewed, 0)} icon={UserCheck} gradient="violet" subtitle="In progress" />
-        <StatCard title="Offers Made" value={JOB_POSTINGS.reduce((s, j) => s + j.offered, 0)} icon={Award} gradient="teal" subtitle="This quarter" />
+        <StatCard title="Total Applicants" value={applicants.length} icon={Users} gradient="amber" subtitle="All positions" />
+        <StatCard title="Interviews" value={applicants.filter(a => a.stage === "Interview").length} icon={UserCheck} gradient="violet" subtitle="In progress" />
+        <StatCard title="Offers Made" value={applicants.filter(a => a.stage === "Offer" || a.stage === "Hired").length} icon={Award} gradient="teal" subtitle="This quarter" />
       </div>
 
-      {/* Hiring funnel */}
+      {/* Hiring funnel — drag & drop Kanban */}
       <Card>
-        <CardHeader className="pb-2"><CardTitle className="text-base">Hiring Pipeline</CardTitle><CardDescription className="text-xs">Applicant flow across stages</CardDescription></CardHeader>
+        <CardHeader className="pb-2 flex-row items-center justify-between">
+          <div>
+            <CardTitle className="text-base">Hiring Pipeline</CardTitle>
+            <CardDescription className="text-xs">Drag applicants across stages to update their status</CardDescription>
+          </div>
+        </CardHeader>
         <CardContent>
-          <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
-            {stages.map(stage => {
-              const stageApplicants = APPLICANTS.filter(a => a.stage === stage)
-              return (
-                <div key={stage} className="w-[200px] shrink-0">
-                  <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-muted/40">
-                    <div className="flex items-center gap-2"><span className={cn("h-2 w-2 rounded-full", stageColors[stage])} /><span className="text-xs font-semibold">{stage}</span></div>
-                    <Badge variant="secondary" className="text-[10px] h-4 px-1.5">{stageApplicants.length}</Badge>
-                  </div>
-                  <div className="mt-2 space-y-2 min-h-[100px]">
-                    {stageApplicants.map(a => (
-                      <div key={a.id} className="rounded-lg border border-border/60 bg-card p-2.5 hover:shadow-sm cursor-pointer">
-                        <div className="flex items-center gap-2">
-                          <Avatar className="h-6 w-6"><AvatarFallback className={cn("text-[8px] font-semibold", a.avatarColor)}>{initials(a.name)}</AvatarFallback></Avatar>
-                          <div className="min-w-0 flex-1"><p className="text-[11px] font-semibold truncate">{a.name}</p><p className="text-[9px] text-muted-foreground truncate">{a.position}</p></div>
-                        </div>
-                        <div className="mt-1.5 flex items-center justify-between">
-                          <span className="text-[9px] text-muted-foreground">{a.experience}y exp</span>
-                          <div className="flex">{[1,2,3,4,5].map(n => <Star key={n} className={cn("h-2 w-2", n <= Math.round(a.rating) ? "fill-amber-400 text-amber-400" : "text-muted-foreground/30")} />)}</div>
-                        </div>
-                      </div>
-                    ))}
-                    {stageApplicants.length === 0 && <div className="flex h-16 items-center justify-center rounded-lg border border-dashed border-border/60 text-[10px] text-muted-foreground">Empty</div>}
+          <KanbanBoard
+            columns={columns}
+            onMove={moveApplicant}
+            renderItem={(a) => (
+              <div className="group cursor-grab active:cursor-grabbing rounded-lg border border-border/60 bg-card p-2.5 shadow-sm transition-all hover:shadow-md hover:border-primary/30">
+                <div className="flex items-center gap-2">
+                  <Avatar className="h-6 w-6 shrink-0"><AvatarFallback className={cn("text-[8px] font-semibold", a.avatarColor)}>{initials(a.name)}</AvatarFallback></Avatar>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold truncate">{a.name}</p>
+                    <p className="text-[9px] text-muted-foreground truncate">{a.position}</p>
                   </div>
                 </div>
-              )
-            })}
-          </div>
+                <div className="mt-1.5 flex items-center justify-between">
+                  <span className="text-[9px] text-muted-foreground">{a.experience}y exp</span>
+                  <div className="flex">{[1,2,3,4,5].map(n => <Star key={n} className={cn("h-2 w-2", n <= Math.round(a.rating) ? "fill-amber-400 text-amber-400" : "text-muted-foreground/30")} />)}</div>
+                </div>
+                <div className="mt-1.5 flex items-center gap-1.5 pt-1.5 border-t border-border/40">
+                  <Badge variant="outline" className="text-[8px] py-0 px-1">{a.source}</Badge>
+                  <span className="text-[8px] text-muted-foreground ml-auto">{formatRelative(a.appliedOn)}</span>
+                </div>
+              </div>
+            )}
+            renderColumnHeader={(col) => (
+              <div className="flex items-center justify-between px-3 py-2.5 border-b border-border/50 bg-muted/30">
+                <div className="flex items-center gap-2">
+                  <span className={cn("h-2 w-2 rounded-full", col.color)} />
+                  <span className="text-sm font-semibold">{col.title}</span>
+                  <Badge variant="secondary" className="text-[10px] h-4 px-1.5">{col.items.length}</Badge>
+                </div>
+              </div>
+            )}
+          />
         </CardContent>
       </Card>
 

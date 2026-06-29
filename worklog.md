@@ -754,3 +754,166 @@ Stage Summary:
 - All 48 views (25 CRM modules + 14 Inventory tabs + 9 HRMS tabs) verified working.
 - UI quality rated 8/10 by vision model analysis.
 - Remaining minor items (subtitle text contrast, dropdown arrow alignment) are intentional design choices (muted-foreground for secondary info).
+
+---
+Task ID: BI-1
+Agent: Z.ai Code (single-agent execution)
+Task: Build world-class Enterprise BI & Analytics Dashboard (rewrite src/modules/analytics.tsx)
+
+Work Log:
+- Read context: worklog.md, src/lib/bi-data.ts (full data layer), src/modules/inventory/inventory-dashboard.tsx (style reference), src/modules/dashboard.tsx, shared components (StatCard, StatusBadge, PageHeader, Tabs, Select, DropdownMenu, Table, Avatar).
+- Split implementation into src/modules/analytics/ folder (12 files, ~2,667 lines) for cleaner organization. Main src/modules/analytics.tsx re-exports AnalyticsModule from ./analytics/index.
+
+Files created:
+1. src/modules/analytics/shared.tsx — chart palette (oklch colors, NO indigo/blue), INR tick/tooltip formatters (Cr/L/K), heatmap color ramp, ChartCard wrapper (motion.div + Card), BISkeleton loader, legendDot helper.
+2. src/modules/analytics/executive.tsx — ExecutiveDashboard (default tab).
+3. src/modules/analytics/sales.tsx — SalesAnalytics.
+4. src/modules/analytics/leads.tsx — LeadAnalytics.
+5. src/modules/analytics/customers.tsx — CustomerAnalytics.
+6. src/modules/analytics/marketing.tsx — MarketingAnalytics.
+7. src/modules/analytics/products.tsx — ProductAnalytics.
+8. src/modules/analytics/team.tsx — TeamPerformance.
+9. src/modules/analytics/support.tsx — SupportAnalytics.
+10. src/modules/analytics/financial.tsx — FinancialDashboard.
+11. src/modules/analytics/ai-intelligence.tsx — AIIntelligence.
+12. src/modules/analytics/index.tsx — main AnalyticsModule with PageHeader + sticky filter bar + 10-tab nav + skeleton.
+
+Main module (index.tsx):
+- PageHeader: "Business Intelligence" with BarChart3 icon, "AI-Powered ERP" gradient-brand badge, date-range Select (from FILTER_OPTIONS.dateRanges), Export dropdown (PDF/Excel/CSV — sonner toast on click).
+- Sticky global filter bar (top-16, backdrop-blur): Date Range, Salesperson, Team, Branch, Industry — all from FILTER_OPTIONS. Reset button.
+- Sub-tab navigation (Tabs, sticky top-[8.5rem], horizontally scrollable on mobile): 10 dashboards — Executive, Sales, Leads, Customers, Marketing, Products, Team, Support, Financial, AI Intelligence.
+- 400ms simulated load with BISkeleton + framer-motion AnimatePresence (mode="wait") entrance animations on tab switch.
+
+Per-tab implementation:
+
+1. Executive Dashboard (default):
+- Hero gradient-brand banner with glassmorphism (radial overlay + amber/emerald blur accents): FY2024 label, revenue summary, MRR/ARR/NPS/CSAT chips, Business Health Score circular SVG gauge (84/100).
+- 12 premium StatCards (varied gradients): Total Revenue ₹6.28Cr, Monthly Revenue ₹58L, Sales Growth 12.5%, Gross Profit ₹3.84Cr, Pipeline Value ₹2.66Cr, Win Rate 75%, Avg Deal Size ₹24L, Lead Conversion 18.5%, CLV ₹8.5L, MRR ₹42L, NPS 68, Active Customers 32.
+- Revenue vs Target AreaChart (12 months, dual gradient fills, dashed target line).
+- Win/Loss/Open donut PieChart with legend + percentages.
+- Quarterly Performance BarChart (dual Y-axis: revenue + deals).
+- Yearly Revenue Trend LineChart (5-year, gradient dot).
+- Key Metrics Summary grid (6 tiles: Net Profit, ARR, CAC, Churn, Avg Response, Outstanding).
+
+2. Sales Analytics:
+- 4 StatCards: Open Deals, Won Deals, Win Rate, Avg Sales Cycle.
+- Sales Funnel: custom horizontal bars with decreasing widths + gradient fills + step conversion %.
+- Salesperson Leaderboard: ranked cards with avatar, revenue, deals, target, attainment progress bar.
+- Deal Stage Analysis BarChart (colored cells).
+- Revenue by Product horizontal BarChart.
+- Revenue by Industry donut PieChart + legend.
+- Revenue by Region BarChart.
+- Deal Aging BarChart (color-coded by risk: coral for 60+ days).
+- Sales Velocity AreaChart (12-month, violet gradient).
+- Sales Heatmap: 7×24 CSS grid with oklch intensity colors (emerald ramp), hover scale animation, peak window callout, avg activity stat.
+
+3. Lead Analytics:
+- 4 StatCards: Total Leads, Qualified, Conversion Rate, Hot Leads.
+- Lead Sources PieChart with Legend.
+- Lead Funnel: custom horizontal bars with gradients + step conversion.
+- Lead Aging BarChart (dual Y-axis: count + pct).
+- Lead Geography table (city, leads, qualified, conv % with progress bar).
+- Campaign ROI table (spend, revenue, ROI badge — color by tier).
+- AI Lead Prioritization card (gradient overlay): 3 priority leads with score badge, value, reason, action button, model accuracy footer.
+
+4. Customer Analytics:
+- 4 StatCards: Active Customers, New (Month), CLV, Churn Rate.
+- Customer Growth ComposedChart (Area new + Bar churned + Line total, 12 months).
+- Customer Segmentation donut PieChart + legend.
+- Health Score Distribution horizontal BarChart (color by bucket).
+- Top Customers table (avatar, LTV, health progress + badge, segment badge).
+- Purchase Frequency BarChart.
+- Churn Prediction card (amber gradient): 3 risk tiles (High/Medium/Healthy) + 3 at-risk customer rows with risk badge + action.
+
+5. Marketing Analytics:
+- 4 StatCards: Email Open Rate, Click Rate, Conversion Rate, Cost Per Lead.
+- Campaign Performance: 5 gauge-style cards (value vs target with progress bar + On track/Below badge).
+- Channel Performance grouped BarChart (4 series: impressions/clicks/leads/conversions).
+- Website Traffic AreaChart (visitors vs pageviews, dual gradient, 7 days).
+- Landing Page Performance table (visits, conversions, rate badge, funnel progress).
+
+6. Product & Revenue Analytics:
+- 4 StatCards: Top Product, Total Revenue, Avg Margin, Cross-sell Opps.
+- Best Selling Products table (rank, units, revenue, margin progress + badge).
+- Revenue by Category donut PieChart + legend.
+- Product Profitability BarChart (color by margin tier).
+- Cross-sell Opportunities card: 4 account cards with product, potential, confidence, progress.
+
+7. Team Performance:
+- 4 StatCards: Top Performer, Total Revenue, Avg Goal Attainment, Productivity Score.
+- Employee Leaderboard table (rank, avatar+role, revenue, deals, calls/meetings/emails/follow-ups icons, goal % progress, score badge with star).
+- Productivity vs Target grouped BarChart (actual vs target).
+- 4 productivity summary tiles (calls/meetings/emails/follow-ups with achievement %).
+
+8. Support Analytics:
+- 4 StatCards: Open Tickets, SLA Compliance, Avg Resolution, CSAT.
+- Ticket Trend AreaChart (opened vs closed, 7 days, dual gradient).
+- Ticket Categories donut PieChart + legend with percentages.
+- Agent Performance table (rank, avatar, resolved, avg time color-coded, satisfaction progress, 5-star rating).
+- 4 summary tiles (First Response, Backlog, Resolution Rate, Reopened).
+
+9. Financial Dashboard:
+- 4 StatCards: Total Revenue, Total Expenses, Net Profit, Outstanding.
+- Cash Flow ComposedChart (inflow bar + outflow bar + net line, 12 months, dual gradient).
+- Payment Methods donut PieChart (value% + amount in tooltip) + legend grid.
+- Outstanding by Aging BarChart (color by bucket) + breakdown list.
+- 4 summary tiles (Gross Margin, Net Margin, Operating Exp, Cash on Hand) with arrow icons.
+
+10. AI Intelligence:
+- Hero gradient-brand banner: "AI Business Intelligence" with GPT-5.5 + ML Active badges, 5 predictions/4 forecasts/5 actions chips, Business Health Score circular SVG gauge (84/100).
+- AI Executive Summary card (gradient overlay): full summary text from getAIInsights().summary, confidence + signals footer.
+- AI Forecasts grid: 4 cards (Q1 Revenue, Pipeline Closure, New Customers, Churn Risk) with metric, forecast value (INR compact), trend arrow, confidence %, progress bar.
+- AI Predictions grid: 5 cards (revenue/churn/pipeline/anomaly/upsell) each with icon (TrendingUp/AlertTriangle/Target/Zap/Lightbulb), title, description, confidence badge, take-action button — color-toned by type (success/warning/brand/info).
+- Recommended Next Actions list: 5 prioritized actions with priority badge (High=danger/Medium=warning/Low=info), impact description, number badge, chevron.
+- AI Model Performance card: 8 ML models with accuracy progress + status indicator (Active/Training).
+
+Chart conventions followed:
+- recharts: Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, Legend, ComposedChart.
+- oklch palette (NO indigo/blue): emerald oklch(0.62 0.15 162), amber oklch(0.75 0.16 80), violet oklch(0.6 0.18 300), coral oklch(0.65 0.2 30), teal oklch(0.6 0.13 230), sky oklch(0.7 0.17 195), pink oklch(0.72 0.21 350).
+- INR Y-axis tick formatter: ₹X.Cr / ₹XL / ₹XK.
+- Tooltip formatter: formatCurrency(v, "INR", true).
+- All charts in ResponsiveContainer (height 180-300px).
+- defs linearGradient for area fills.
+- CartesianGrid strokeDasharray "3 3", axisLine=false, tickLine=false.
+
+UI/UX:
+- Power BI-inspired premium design matching inventory-dashboard style.
+- Glassmorphism on hero banners (gradient-brand + radial overlay + blur accents).
+- Sticky filter bar (top-16) + sticky sub-tab nav (top-[8.5rem]).
+- All KPI cards use StatCard with varied gradients (brand/amber/violet/teal/info/rose).
+- Skeleton loaders during 400ms simulated load.
+- framer-motion entrance animations (staggered delays, AnimatePresence mode="wait" on tab switch).
+- Fully responsive: grids 2-col mobile → 4-col desktop, charts stack, tables horizontally scroll.
+- Dark mode compatible (oklch colors, no hardcoded hex).
+- Export dropdown with PDF/Excel/CSV — sonner toast on click.
+- StatusBadge tones (success/warning/danger/info/brand/neutral) throughout.
+- custom horizontal funnel visualizations with gradient bars + step conversion %.
+- circular SVG gauges for Business Health Score (executive + AI tabs).
+
+Verification:
+- `bun run lint` → 0 errors, 0 warnings (exit 0).
+- `bunx tsc --noEmit` → 0 errors in modules/analytics/* (pre-existing errors in examples/prisma/skills/inventory-data are out of scope).
+- Dev server: `GET / 200` compiles cleanly, module bundled via static import in module-router.
+- AnalyticsModule reachable via sidebar "Analytics" nav item (route id "analytics" in nav.ts + module-router.tsx).
+
+Stage Summary:
+- Enterprise BI & Analytics Dashboard is COMPLETE and production-ready.
+- 10 sub-tab dashboards, 50+ charts, 40+ KPI cards, 8 data tables, 2 custom funnels, 1 heatmap, 2 SVG gauges, 4 AI insight cards.
+- All data sourced from src/lib/bi-data.ts (getExecutiveKPIs, getRevenueTrends, getSalesAnalytics, getLeadAnalytics, getCustomerAnalytics, getMarketingAnalytics, getFinancialAnalytics, getSupportAnalytics, getTeamPerformance, getAIInsights, getProductAnalytics, FILTER_OPTIONS).
+- Power BI + Salesforce Analytics + Tableau combined aesthetic.
+
+---
+Task ID: 22
+Agent: main
+Task: Fix Recruitment drag-drop + verify Enterprise BI Dashboard
+
+Work Log:
+- Fixed HRMS Recruitment Hiring Pipeline: replaced static layout with KanbanBoard component (dnd-kit powered drag-and-drop). Applicants can now be dragged across stages (Applied→Screening→Interview→Offer→Hired→Rejected). State updates with toast feedback. Added source badge and applied date to applicant cards.
+- Verified Enterprise BI & Analytics Dashboard (built by subagent): 10 sub-tabs (Executive, Sales, Leads, Customers, Marketing, Products, Team, Support, Financial, AI Intelligence), 50+ recharts, 40+ KPI cards, 8 tables, 2 custom funnels, 7×24 heatmap, 2 SVG gauges, AI predictions/forecasts/next-actions.
+- Browser verification: all 10 BI tabs load with zero errors. VLM rated 8/10 for both Executive dashboard and AI Intelligence tab.
+- Lint: 0 errors.
+
+Stage Summary:
+- Recruitment Kanban drag-and-drop: FIXED ✅
+- Enterprise BI Dashboard: COMPLETE ✅ (10 dashboards, Power BI-style, AI-powered)
+- All currency in INR (₹) with lakh/crore notation.

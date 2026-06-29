@@ -1,0 +1,561 @@
+     1→     1→"use client"
+     2→     2→
+     3→     3→import * as React from "react"
+     4→     4→import {
+     5→     5→  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart,
+     6→     6→  ResponsiveContainer, Tooltip, XAxis, YAxis, Legend,
+     7→     7→} from "recharts"
+     8→     8→import {
+     9→     9→  BarChart3, DollarSign, Percent, Clock, TrendingUp, Sparkles,
+    10→    10→  ArrowRight, Target, Zap, AlertTriangle, Lightbulb,
+    11→    11→} from "lucide-react"
+    12→    12→import { motion } from "framer-motion"
+    13→    13→import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+    14→    14→import { StatCard } from "@/components/ui/stat-card"
+    15→    15→import { StatusBadge } from "@/components/ui/status-badge"
+    16→    16→import { Button } from "@/components/ui/button"
+    17→    17→import { Badge } from "@/components/ui/badge"
+    18→    18→import { Skeleton } from "@/components/ui/skeleton"
+    19→    19→import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+    20→    20→import { ModuleContainer } from "@/components/crm/module-container"
+    21→    21→import { PageHeader } from "@/components/ui/page-header"
+    22→    22→import { useUIStore } from "@/lib/store"
+    23→    23→import { formatCurrency, formatNumber, formatPercent } from "@/lib/format"
+    24→    24→import { cn } from "@/lib/utils"
+    25→    25→
+    26→    26→const PIE_COLORS = [
+    27→    27→  "oklch(0.62 0.15 162)",
+    28→    28→  "oklch(0.75 0.16 80)",
+    29→    29→  "oklch(0.6 0.18 300)",
+    30→    30→  "oklch(0.65 0.2 30)",
+    31→    31→  "oklch(0.6 0.13 230)",
+    32→    32→  "oklch(0.7 0.17 195)",
+    33→    33→  "oklch(0.7 0.15 150)",
+    34→    34→]
+    35→    35→
+    36→    36→const FUNNEL_COLORS = [
+    37→    37→  "from-emerald-500 to-teal-500",
+    38→    38→  "from-teal-500 to-cyan-500",
+    39→    39→  "from-amber-500 to-orange-500",
+    40→    40→  "from-violet-500 to-fuchsia-500",
+    41→    41→  "from-rose-500 to-pink-500",
+    42→    42→]
+    43→    43→
+    44→    44→interface AnalyticsData {
+    45→    45→  range: string
+    46→    46→  kpis: {
+    47→    47→    totalRevenue: number
+    48→    48→    conversionRate: number
+    49→    49→    avgDealCycle: number
+    50→    50→    customerGrowthPct: number
+    51→    51→    totalLeads: number
+    52→    52→    wonDeals: number
+    53→    53→    totalDeals: number
+    54→    54→    activeCustomers: number
+    55→    55→    totalCustomers: number
+    56→    56→    activeCampaigns: number
+    57→    57→    openTickets: number
+    58→    58→    totalOrders: number
+    59→    59→  }
+    60→    60→  revenueTrend: { label: string; revenue: number; target: number; deals: number; pipeline: number }[]
+    61→    61→  funnel: { stage: string; count: number; value: number }[]
+    62→    62→  dealsByStage: { stage: string; count: number; value: number }[]
+    63→    63→  leadsBySource: { name: string; value: number }[]
+    64→    64→  customerSegments: { name: string; value: number }[]
+    65→    65→  customerGrowth: { label: string; total: number; new: number; churned: number }[]
+    66→    66→  teamPerformance: { id: string; name: string; role: string; deals: number; wonDeals: number; revenue: number; quota: number; attainment: number }[]
+    67→    67→  productSales: { id: string; name: string; category: string; units: number; revenue: number; share: number }[]
+    68→    68→  campaignROI: { id: string; name: string; type: string; spent: number; revenue: number; roi: number; leads: number; conversions: number }[]
+    69→    69→  heatmap: { day: string; hour: number; value: number }[]
+    70→    70→  recommendations: { type: string; title: string; description: string; impact: string; action: string }[]
+    71→    71→}
+    72→    72→
+    73→    73→const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    74→    74→const HOURS = Array.from({ length: 24 }, (_, i) => i)
+    75→    75→
+    76→    76→export function AnalyticsModule() {
+    77→    77→  const [data, setData] = React.useState<AnalyticsData | null>(null)
+    78→    78→  const [loading, setLoading] = React.useState(true)
+    79→    79→  const [range, setRange] = React.useState("365")
+    80→    80→
+    81→    81→  React.useEffect(() => {
+    82→    82→    setLoading(true)
+    83→    83→    fetch(`/api/analytics?range=${range}`)
+    84→    84→      .then((r) => r.json())
+    85→    85→      .then((d) => setData(d))
+    86→    86→      .finally(() => setLoading(false))
+    87→    87→  }, [range])
+    88→    88→
+    89→    89→  if (loading || !data) return <AnalyticsSkeleton />
+    90→    90→
+    91→    91→  const { kpis } = data
+    92→    92→  const maxFunnel = Math.max(...data.funnel.map((f) => f.count), 1)
+    93→    93→
+    94→    94→  return (
+    95→    95→    <ModuleContainer>
+    96→    96→      <PageHeader
+    97→    97→        title="Analytics"
+    98→    98→        description="Deep-dive metrics across revenue, funnel, team & customers"
+    99→    99→        icon={BarChart3}
+   100→   100→        actions={
+   101→   101→          <Select value={range} onValueChange={setRange}>
+   102→   102→            <SelectTrigger className="h-9 w-[160px]">
+   103→   103→              <SelectValue />
+   104→   104→            </SelectTrigger>
+   105→   105→            <SelectContent>
+   106→   106→              <SelectItem value="30">Last 30 days</SelectItem>
+   107→   107→              <SelectItem value="90">Last 90 days</SelectItem>
+   108→   108→              <SelectItem value="365">Last 12 months</SelectItem>
+   109→   109→            </SelectContent>
+   110→   110→          </Select>
+   111→   111→        }
+   112→   112→      />
+   113→   113→
+   114→   114→      {/* KPI row */}
+   115→   115→      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+   116→   116→        <StatCard title="Total Revenue" value={formatCurrency(kpis.totalRevenue, "INR", true)} icon={DollarSign} change={12.5} changeLabel="vs prior period" gradient="brand" delay={0} />
+   117→   117→        <StatCard title="Conversion Rate" value={formatPercent(kpis.conversionRate)} icon={Percent} change={2.4} changeLabel={`${kpis.wonDeals}/${kpis.totalDeals} deals`} gradient="amber" delay={0.05} />
+   118→   118→        <StatCard title="Avg Deal Cycle" value={`${kpis.avgDealCycle} days`} icon={Clock} change={-8.1} changeLabel="3 days faster" gradient="violet" delay={0.1} />
+   119→   119→        <StatCard title="Customer Growth" value={formatPercent(kpis.customerGrowthPct)} icon={TrendingUp} change={5.4} changeLabel={`${kpis.totalCustomers} total`} gradient="teal" delay={0.15} />
+   120→   120→      </div>
+   121→   121→
+   122→   122→      {/* Revenue trend */}
+   123→   123→      <Card>
+   124→   124→        <CardHeader className="flex flex-row items-center justify-between pb-2">
+   125→   125→          <div>
+   126→   126→            <CardTitle className="text-base">Revenue vs Target</CardTitle>
+   127→   127→            <CardDescription className="text-xs">12-month performance trend</CardDescription>
+   128→   128→          </div>
+   129→   129→          <div className="flex items-center gap-3 text-xs">
+   130→   130→            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-primary" />Revenue</span>
+   131→   131→            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-amber-400" />Target</span>
+   132→   132→          </div>
+   133→   133→        </CardHeader>
+   134→   134→        <CardContent>
+   135→   135→          <ResponsiveContainer width="100%" height={280}>
+   136→   136→            <AreaChart data={data.revenueTrend} margin={{ top: 5, right: 5, left: -10, bottom: 0 }}>
+   137→   137→              <defs>
+   138→   138→                <linearGradient id="aRevGrad" x1="0" y1="0" x2="0" y2="1">
+   139→   139→                  <stop offset="5%" stopColor="oklch(0.62 0.15 162)" stopOpacity={0.4} />
+   140→   140→                  <stop offset="95%" stopColor="oklch(0.62 0.15 162)" stopOpacity={0} />
+   141→   141→                </linearGradient>
+   142→   142→                <linearGradient id="aTgtGrad" x1="0" y1="0" x2="0" y2="1">
+   143→   143→                  <stop offset="5%" stopColor="oklch(0.75 0.16 80)" stopOpacity={0.25} />
+   144→   144→                  <stop offset="95%" stopColor="oklch(0.75 0.16 80)" stopOpacity={0} />
+   145→   145→                </linearGradient>
+   146→   146→              </defs>
+   147→   147→              <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
+   148→   148→              <XAxis dataKey="label" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
+   149→   149→              <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
+   150→   150→              <Tooltip
+   151→   151→                contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12, boxShadow: "0 8px 24px -8px rgba(0,0,0,0.15)" }}
+   152→   152→                formatter={(v: number) => formatCurrency(v)}
+   153→   153→              />
+   154→   154→              <Area type="monotone" dataKey="target" stroke="oklch(0.75 0.16 80)" strokeWidth={2} strokeDasharray="5 5" fill="url(#aTgtGrad)" />
+   155→   155→              <Area type="monotone" dataKey="revenue" stroke="oklch(0.62 0.15 162)" strokeWidth={2.5} fill="url(#aRevGrad)" />
+   156→   156→            </AreaChart>
+   157→   157→          </ResponsiveContainer>
+   158→   158→        </CardContent>
+   159→   159→      </Card>
+   160→   160→
+   161→   161→      {/* Sales Funnel (custom) + Lead Sources */}
+   162→   162→      <div className="grid gap-4 lg:grid-cols-3">
+   163→   163→        <Card className="lg:col-span-2">
+   164→   164→          <CardHeader className="pb-2">
+   165→   165→            <CardTitle className="text-base">Sales Funnel</CardTitle>
+   166→   166→            <CardDescription className="text-xs">Lead-to-customer conversion across stages</CardDescription>
+   167→   167→          </CardHeader>
+   168→   168→          <CardContent className="space-y-2.5">
+   169→   169→            {data.funnel.map((stage, i) => {
+   170→   170→              const pct = Math.round((stage.count / maxFunnel) * 100)
+   171→   171→              const prev = i > 0 ? data.funnel[i - 1].count : stage.count
+   172→   172→              const conversion = prev > 0 ? Math.round((stage.count / prev) * 100) : 100
+   173→   173→              return (
+   174→   174→                <div key={stage.stage} className="space-y-1">
+   175→   175→                  <div className="flex items-center justify-between text-xs">
+   176→   176→                    <span className="font-medium">{stage.stage}</span>
+   177→   177→                    <div className="flex items-center gap-2 text-muted-foreground">
+   178→   178→                      <span className="font-semibold text-foreground tabular-nums">{formatNumber(stage.count)}</span>
+   179→   179→                      {i > 0 && (
+   180→   180→                        <Badge variant="secondary" className="text-[10px] h-4 px-1.5">
+   181→   181→                          {conversion}%
+   182→   182→                        </Badge>
+   183→   183→                      )}
+   184→   184→                      {stage.value > 0 && <span>· {formatCurrency(stage.value, "INR", true)}</span>}
+   185→   185→                    </div>
+   186→   186→                  </div>
+   187→   187→                  <div className="relative h-9 w-full rounded-lg bg-muted/40 overflow-hidden">
+   188→   188→                    <motion.div
+   189→   189→                      initial={{ width: 0 }}
+   190→   190→                      animate={{ width: `${pct}%` }}
+   191→   191→                      transition={{ duration: 0.6, delay: i * 0.08, ease: "easeOut" }}
+   192→   192→                      className={cn("h-full rounded-lg bg-gradient-to-r", FUNNEL_COLORS[i % FUNNEL_COLORS.length])}
+   193→   193→                    />
+   194→   194→                    <div className="absolute inset-0 flex items-center px-3">
+   195→   195→                      <span className="text-[11px] font-medium text-white/90 tabular-nums">{pct}% of top</span>
+   196→   196→                    </div>
+   197→   197→                  </div>
+   198→   198→                </div>
+   199→   199→              )
+   200→   200→            })}
+   201→   201→          </CardContent>
+   202→   202→        </Card>
+   203→   203→
+   204→   204→        {/* Lead Sources */}
+   205→   205→        <Card>
+   206→   206→          <CardHeader className="pb-2">
+   207→   207→            <CardTitle className="text-base">Lead Sources</CardTitle>
+   208→   208→            <CardDescription className="text-xs">Distribution by acquisition channel</CardDescription>
+   209→   209→          </CardHeader>
+   210→   210→          <CardContent>
+   211→   211→            <ResponsiveContainer width="100%" height={200}>
+   212→   212→              <PieChart>
+   213→   213→                <Pie
+   214→   214→                  data={data.leadsBySource}
+   215→   215→                  dataKey="value"
+   216→   216→                  nameKey="name"
+   217→   217→                  cx="50%"
+   218→   218→                  cy="50%"
+   219→   219→                  innerRadius={45}
+   220→   220→                  outerRadius={70}
+   221→   221→                  paddingAngle={2}
+   222→   222→                  stroke="none"
+   223→   223→                >
+   224→   224→                  {data.leadsBySource.map((_, i) => (
+   225→   225→                    <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+   226→   226→                  ))}
+   227→   227→                </Pie>
+   228→   228→                <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} />
+   229→   229→              </PieChart>
+   230→   230→            </ResponsiveContainer>
+   231→   231→            <div className="mt-2 grid grid-cols-2 gap-1.5">
+   232→   232→              {data.leadsBySource.slice(0, 6).map((s, i) => (
+   233→   233→                <div key={s.name} className="flex items-center gap-1.5 text-xs">
+   234→   234→                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+   235→   235→                  <span className="text-muted-foreground truncate">{s.name}</span>
+   236→   236→                  <span className="ml-auto font-medium tabular-nums">{s.value}</span>
+   237→   237→                </div>
+   238→   238→              ))}
+   239→   239→            </div>
+   240→   240→          </CardContent>
+   241→   241→        </Card>
+   242→   242→      </div>
+   243→   243→
+   244→   244→      {/* Customer Segments + Deal Stage Distribution */}
+   245→   245→      <div className="grid gap-4 lg:grid-cols-2">
+   246→   246→        <Card>
+   247→   247→          <CardHeader className="pb-2">
+   248→   248→            <CardTitle className="text-base">Customer Segments</CardTitle>
+   249→   249→            <CardDescription className="text-xs">Distribution by segment tier</CardDescription>
+   250→   250→          </CardHeader>
+   251→   251→          <CardContent>
+   252→   252→            <div className="flex flex-col items-center gap-4 sm:flex-row">
+   253→   253→              <ResponsiveContainer width="100%" height={180} className="sm:max-w-[60%]">
+   254→   254→                <PieChart>
+   255→   255→                  <Pie
+   256→   256→                    data={data.customerSegments}
+   257→   257→                    dataKey="value"
+   258→   258→                    nameKey="name"
+   259→   259→                    cx="50%"
+   260→   260→                    cy="50%"
+   261→   261→                    innerRadius={45}
+   262→   262→                    outerRadius={70}
+   263→   263→                    paddingAngle={2}
+   264→   264→                    stroke="none"
+   265→   265→                  >
+   266→   266→                    {data.customerSegments.map((_, i) => (
+   267→   267→                      <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+   268→   268→                    ))}
+   269→   269→                  </Pie>
+   270→   270→                  <Tooltip contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }} />
+   271→   271→                </PieChart>
+   272→   272→              </ResponsiveContainer>
+   273→   273→              <div className="flex-1 w-full space-y-1.5">
+   274→   274→                {data.customerSegments.map((s, i) => {
+   275→   275→                  const total = data.customerSegments.reduce((sum, x) => sum + x.value, 0) || 1
+   276→   276→                  const pct = Math.round((s.value / total) * 100)
+   277→   277→                  return (
+   278→   278→                    <div key={s.name} className="flex items-center gap-2 text-xs">
+   279→   279→                      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }} />
+   280→   280→                      <span className="font-medium">{s.name}</span>
+   281→   281→                      <span className="ml-auto text-muted-foreground tabular-nums">{s.value} · {pct}%</span>
+   282→   282→                    </div>
+   283→   283→                  )
+   284→   284→                })}
+   285→   285→              </div>
+   286→   286→            </div>
+   287→   287→          </CardContent>
+   288→   288→        </Card>
+   289→   289→
+   290→   290→        <Card>
+   291→   291→          <CardHeader className="pb-2">
+   292→   292→            <CardTitle className="text-base">Deal Stage Distribution</CardTitle>
+   293→   293→            <CardDescription className="text-xs">Open + closed deals by stage</CardDescription>
+   294→   294→          </CardHeader>
+   295→   295→          <CardContent>
+   296→   296→            <ResponsiveContainer width="100%" height={220}>
+   297→   297→              <BarChart data={data.dealsByStage} margin={{ top: 5, right: 5, left: -15, bottom: 0 }}>
+   298→   298→                <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" vertical={false} />
+   299→   299→                <XAxis dataKey="stage" tick={{ fontSize: 10 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} interval={0} angle={-15} textAnchor="end" height={50} />
+   300→   300→                <YAxis tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} />
+   301→   301→                <Tooltip
+   302→   302→                  contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }}
+   303→   303→                  formatter={(v: number, name: string) => (name === "value" ? formatCurrency(v) : v)}
+   304→   304→                />
+   305→   305→                <Bar dataKey="count" radius={[6, 6, 0, 0]} maxBarSize={50}>
+   306→   306→                  {data.dealsByStage.map((_, i) => (
+   307→   307→                    <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+   308→   308→                  ))}
+   309→   309→                </Bar>
+   310→   310→              </BarChart>
+   311→   311→            </ResponsiveContainer>
+   312→   312→          </CardContent>
+   313→   313→        </Card>
+   314→   314→      </div>
+   315→   315→
+   316→   316→      {/* Team Performance + Product Sales */}
+   317→   317→      <div className="grid gap-4 lg:grid-cols-2">
+   318→   318→        <Card>
+   319→   319→          <CardHeader className="pb-2">
+   320→   320→            <CardTitle className="text-base">Team Performance</CardTitle>
+   321→   321→            <CardDescription className="text-xs">Revenue by sales rep</CardDescription>
+   322→   322→          </CardHeader>
+   323→   323→          <CardContent>
+   324→   324→            <ResponsiveContainer width="100%" height={240}>
+   325→   325→              <BarChart
+   326→   326→                layout="vertical"
+   327→   327→                data={[...data.teamPerformance].sort((a, b) => b.revenue - a.revenue)}
+   328→   328→                margin={{ top: 5, right: 10, left: 30, bottom: 0 }}
+   329→   329→              >
+   330→   330→                <CartesianGrid strokeDasharray="3 3" stroke="oklch(0.9 0 0 / 0.5)" horizontal={false} />
+   331→   331→                <XAxis type="number" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} tickFormatter={(v) => v >= 100000 ? `₹${(v/100000).toFixed(0)}L` : v >= 1000 ? `₹${(v/1000).toFixed(0)}K` : `₹${v}`} />
+   332→   332→                <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} stroke="oklch(0.5 0 0)" axisLine={false} tickLine={false} width={80} />
+   333→   333→                <Tooltip
+   334→   334→                  contentStyle={{ borderRadius: 12, border: "1px solid oklch(0.9 0 0)", fontSize: 12 }}
+   335→   335→                  formatter={(v: number) => formatCurrency(v)}
+   336→   336→                />
+   337→   337→                <Bar dataKey="revenue" radius={[0, 6, 6, 0]} maxBarSize={28}>
+   338→   338→                  {data.teamPerformance.map((_, i) => (
+   339→   339→                    <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
+   340→   340→                  ))}
+   341→   341→                </Bar>
+   342→   342→              </BarChart>
+   343→   343→            </ResponsiveContainer>
+   344→   344→          </CardContent>
+   345→   345→        </Card>
+   346→   346→
+   347→   347→        <Card>
+   348→   348→          <CardHeader className="flex flex-row items-center justify-between pb-2">
+   349→   349→            <div>
+   350→   350→              <CardTitle className="text-base">Top Products</CardTitle>
+   351→   351→              <CardDescription className="text-xs">By revenue contribution</CardDescription>
+   352→   352→            </div>
+   353→   353→            <Badge variant="secondary" className="text-[10px]">{data.productSales.length} products</Badge>
+   354→   354→          </CardHeader>
+   355→   355→          <CardContent className="space-y-2.5">
+   356→   356→            {data.productSales.slice(0, 6).map((p, i) => (
+   357→   357→              <div key={p.id} className="space-y-1">
+   358→   358→                <div className="flex items-center justify-between text-xs">
+   359→   359→                  <div className="flex items-center gap-2 min-w-0">
+   360→   360→                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-bold bg-muted text-muted-foreground">
+   361→   361→                      {i + 1}
+   362→   362→                    </span>
+   363→   363→                    <span className="font-medium truncate">{p.name}</span>
+   364→   364→                  </div>
+   365→   365→                  <div className="flex items-center gap-2 shrink-0">
+   366→   366→                    <span className="font-semibold tabular-nums">{formatCurrency(p.revenue, "INR", true)}</span>
+   367→   367→                    <span className="text-muted-foreground text-[10px]">{p.share}%</span>
+   368→   368→                  </div>
+   369→   369→                </div>
+   370→   370→                <div className="h-1.5 w-full rounded-full bg-muted/50 overflow-hidden">
+   371→   371→                  <motion.div
+   372→   372→                    initial={{ width: 0 }}
+   373→   373→                    animate={{ width: `${p.share}%` }}
+   374→   374→                    transition={{ duration: 0.5, delay: i * 0.05 }}
+   375→   375→                    className="h-full rounded-full"
+   376→   376→                    style={{ backgroundColor: PIE_COLORS[i % PIE_COLORS.length] }}
+   377→   377→                  />
+   378→   378→                </div>
+   379→   379→              </div>
+   380→   380→            ))}
+   381→   381→          </CardContent>
+   382→   382→        </Card>
+   383→   383→      </div>
+   384→   384→
+   385→   385→      {/* Activity Heatmap */}
+   386→   386→      <Card>
+   387→   387→        <CardHeader className="flex flex-row items-center justify-between pb-2">
+   388→   388→          <div>
+   389→   389→            <CardTitle className="text-base">Activity Heatmap</CardTitle>
+   390→   390→            <CardDescription className="text-xs">Engagement by day of week × hour</CardDescription>
+   391→   391→          </div>
+   392→   392→          <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+   393→   393→            <span>Less</span>
+   394→   394→            <div className="flex items-center gap-0.5">
+   395→   395→              {[0.15, 0.35, 0.55, 0.75, 0.95].map((o) => (
+   396→   396→                <span key={o} className="h-3 w-3 rounded-sm bg-primary" style={{ opacity: o }} />
+   397→   397→              ))}
+   398→   398→            </div>
+   399→   399→            <span>More</span>
+   400→   400→          </div>
+   401→   401→        </CardHeader>
+   402→   402→        <CardContent className="overflow-x-auto">
+   403→   403→          <div className="min-w-[640px]">
+   404→   404→            {/* Hour labels */}
+   405→   405→            <div className="flex pl-10 mb-1">
+   406→   406→              {HOURS.map((h) => (
+   407→   407→                <div key={h} className="flex-1 text-center text-[9px] text-muted-foreground tabular-nums">
+   408→   408→                  {h % 3 === 0 ? `${h}` : ""}
+   409→   409→                </div>
+   410→   410→              ))}
+   411→   411→            </div>
+   412→   412→            {/* Day rows */}
+   413→   413→            {DAYS.map((day) => {
+   414→   414→              const cells = HOURS.map((h) => data.heatmap.find((c) => c.day === day && c.hour === h))
+   415→   415→              return (
+   416→   416→                <div key={day} className="flex items-center gap-1 mb-1">
+   417→   417→                  <div className="w-9 text-[10px] font-medium text-muted-foreground">{day}</div>
+   418→   418→                  <div className="flex flex-1 gap-0.5">
+   419→   419→                    {cells.map((c, h) => {
+   420→   420→                      const v = c?.value || 0
+   421→   421→                      const opacity = v === 0 ? 0.08 : 0.15 + (v / 100) * 0.85
+   422→   422→                      return (
+   423→   423→                        <div
+   424→   424→                          key={h}
+   425→   425→                          title={`${day} ${h}:00 — ${v} activities`}
+   426→   426→                          className="h-5 flex-1 rounded-sm bg-primary transition-transform hover:scale-125 hover:ring-1 hover:ring-primary cursor-pointer"
+   427→   427→                          style={{ opacity }}
+   428→   428→                        />
+   429→   429→                      )
+   430→   430→                    })}
+   431→   431→                  </div>
+   432→   432→                </div>
+   433→   433→              )
+   434→   434→            })}
+   435→   435→          </div>
+   436→   436→        </CardContent>
+   437→   437→      </Card>
+   438→   438→
+   439→   439→      {/* Campaign ROI */}
+   440→   440→      <Card>
+   441→   441→        <CardHeader className="pb-2">
+   442→   442→          <CardTitle className="text-base">Campaign ROI</CardTitle>
+   443→   443→          <CardDescription className="text-xs">Top campaigns by return on investment</CardDescription>
+   444→   444→        </CardHeader>
+   445→   445→        <CardContent>
+   446→   446→          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+   447→   447→            {data.campaignROI.slice(0, 6).map((c, i) => (
+   448→   448→              <motion.div
+   449→   449→                key={c.id}
+   450→   450→                initial={{ opacity: 0, y: 8 }}
+   451→   451→                animate={{ opacity: 1, y: 0 }}
+   452→   452→                transition={{ duration: 0.3, delay: i * 0.05 }}
+   453→   453→                className="rounded-lg border border-border/60 bg-card p-3 hover:shadow-md transition-shadow"
+   454→   454→              >
+   455→   455→                <div className="flex items-start justify-between gap-2">
+   456→   456→                  <div className="min-w-0">
+   457→   457→                    <p className="text-xs font-semibold truncate">{c.name}</p>
+   458→   458→                    <p className="text-[10px] text-muted-foreground">{c.type} · {c.leads} leads</p>
+   459→   459→                  </div>
+   460→   460→                  <StatusBadge tone={c.roi >= 100 ? "success" : c.roi >= 0 ? "warning" : "danger"} size="sm">
+   461→   461→                    {c.roi >= 0 ? "+" : ""}{c.roi}%
+   462→   462→                  </StatusBadge>
+   463→   463→                </div>
+   464→   464→                <div className="mt-2 flex items-center justify-between text-[10px] text-muted-foreground">
+   465→   465→                  <span>Spent {formatCurrency(c.spent, "INR", true)}</span>
+   466→   466→                  <span>Rev {formatCurrency(c.revenue, "INR", true)}</span>
+   467→   467→                </div>
+   468→   468→                <div className="mt-1.5 h-1.5 w-full rounded-full bg-muted/50 overflow-hidden">
+   469→   469→                  <div
+   470→   470→                    className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500"
+   471→   471→                    style={{ width: `${Math.min(100, Math.max(0, c.roi))}%` }}
+   472→   472→                  />
+   473→   473→                </div>
+   474→   474→              </motion.div>
+   475→   475→            ))}
+   476→   476→          </div>
+   477→   477→        </CardContent>
+   478→   478→      </Card>
+   479→   479→
+   480→   480→      {/* AI Recommendations */}
+   481→   481→      <Card className="relative overflow-hidden border-primary/30">
+   482→   482→        <div className="absolute inset-0 bg-gradient-to-r from-primary/5 via-amber-500/5 to-transparent" />
+   483→   483→        <CardHeader className="relative pb-2">
+   484→   484→          <div className="flex items-center gap-2">
+   485→   485→            <div className="flex h-8 w-8 items-center justify-center rounded-lg gradient-brand shadow-brand">
+   486→   486→              <Sparkles className="h-4 w-4 text-white" />
+   487→   487→            </div>
+   488→   488→            <div>
+   489→   489→              <CardTitle className="text-base flex items-center gap-2">
+   490→   490→                AI Recommendations
+   491→   491→                <Badge className="bg-amber-500/15 text-amber-700 dark:text-amber-300 border-0 text-[9px]">BETA</Badge>
+   492→   492→              </CardTitle>
+   493→   493→              <CardDescription className="text-xs">Insights generated from your analytics data</CardDescription>
+   494→   494→            </div>
+   495→   495→          </div>
+   496→   496→        </CardHeader>
+   497→   497→        <CardContent className="relative space-y-2.5">
+   498→   498→          {data.recommendations.map((r, i) => {
+   499→   499→            const Icon =
+   500→   500→              r.type === "opportunity" ? Target :
+   501→   501→              r.type === "lead" ? Zap :
+   502→   502→              r.type === "campaign" ? TrendingUp : Lightbulb
+   503→   503→            const impactTone = r.impact === "high" ? "danger" : r.impact === "medium" ? "warning" : "info"
+   504→   504→            return (
+   505→   505→              <motion.div
+   506→   506→                key={i}
+   507→   507→                initial={{ opacity: 0, x: -8 }}
+   508→   508→                animate={{ opacity: 1, x: 0 }}
+   509→   509→                transition={{ duration: 0.3, delay: i * 0.05 }}
+   510→   510→                className="flex items-start gap-3 rounded-lg border border-border/50 bg-card/60 p-3 hover:bg-card transition-colors"
+   511→   511→              >
+   512→   512→                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+   513→   513→                  <Icon className="h-4 w-4" />
+   514→   514→                </div>
+   515→   515→                <div className="min-w-0 flex-1">
+   516→   516→                  <div className="flex items-center gap-2">
+   517→   517→                    <p className="text-xs font-semibold">{r.title}</p>
+   518→   518→                    <StatusBadge tone={impactTone} size="sm">{r.impact}</StatusBadge>
+   519→   519→                  </div>
+   520→   520→                  <p className="mt-0.5 text-[11px] text-muted-foreground">{r.description}</p>
+   521→   521→                </div>
+   522→   522→                <Button
+   523→   523→                  variant="outline"
+   524→   524→                  size="sm"
+   525→   525→                  className="h-7 text-xs shrink-0"
+   526→   526→                  onClick={() => useUIStore.getState().setAiOpen(true)}
+   527→   527→                >
+   528→   528→                  {r.action} <ArrowRight className="h-3 w-3 ml-1" />
+   529→   529→                </Button>
+   530→   530→              </motion.div>
+   531→   531→            )
+   532→   532→          })}
+   533→   533→        </CardContent>
+   534→   534→      </Card>
+   535→   535→    </ModuleContainer>
+   536→   536→  )
+   537→   537→}
+   538→   538→
+   539→   539→function AnalyticsSkeleton() {
+   540→   540→  return (
+   541→   541→    <ModuleContainer>
+   542→   542→      <div className="flex items-center justify-between">
+   543→   543→        <Skeleton className="h-10 w-48" />
+   544→   544→        <Skeleton className="h-9 w-40" />
+   545→   545→      </div>
+   546→   546→      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+   547→   547→        {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
+   548→   548→      </div>
+   549→   549→      <Skeleton className="h-80 rounded-xl" />
+   550→   550→      <div className="grid gap-4 lg:grid-cols-3">
+   551→   551→        <Skeleton className="lg:col-span-2 h-80 rounded-xl" />
+   552→   552→        <Skeleton className="h-80 rounded-xl" />
+   553→   553→      </div>
+   554→   554→      <div className="grid gap-4 lg:grid-cols-2">
+   555→   555→        <Skeleton className="h-72 rounded-xl" />
+   556→   556→        <Skeleton className="h-72 rounded-xl" />
+   557→   557→      </div>
+   558→   558→    </ModuleContainer>
+   559→   559→  )
+   560→   560→}
+   561→   561→
