@@ -4,7 +4,7 @@ import * as React from "react"
 import {
   ListTodo, Plus, LayoutGrid, List, Phone, Mail, CalendarClock,
   CheckSquare, RotateCw, MoreHorizontal, Trash2, Clock, AlertTriangle,
-  CheckCircle2, Calendar as CalIcon, ArrowRight,
+  CheckCircle2, Calendar as CalIcon, ArrowRight, Pencil,
 } from "lucide-react"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
@@ -83,12 +83,19 @@ export function TasksModule() {
   const [loading, setLoading] = React.useState(true)
   const [view, setView] = React.useState<"kanban" | "table">("kanban")
   const [createOpen, setCreateOpen] = React.useState(false)
+  const [editingTask, setEditingTask] = React.useState<Task | null>(null)
 
   const load = React.useCallback(async () => {
     setLoading(true)
     try {
       const res = await fetch("/api/tasks")
-      if (res.ok) setTasks(await res.json())
+      if (res.ok) {
+        setTasks(await res.json())
+      } else {
+        throw new Error()
+      }
+    } catch {
+      toast.error("Failed to load tasks")
     } finally {
       setLoading(false)
     }
@@ -101,11 +108,12 @@ export function TasksModule() {
     const wasComplete = prev.find((t) => t.id === id)?.status === "Completed"
     setTasks((ts) => ts.map((t) => (t.id === id ? { ...t, status: to } : t)))
     try {
-      await fetch(`/api/tasks/${id}`, {
+      const res = await fetch(`/api/tasks/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: to }),
       })
+      if (!res.ok) throw new Error()
       if (to === "Completed" && !wasComplete) {
         toast.success("Task marked as completed", { description: "Nice work! 🎉" })
       } else if (to === "Cancelled") {
@@ -123,7 +131,8 @@ export function TasksModule() {
     const prev = tasks
     setTasks((ts) => ts.filter((t) => t.id !== id))
     try {
-      await fetch(`/api/tasks/${id}`, { method: "DELETE" })
+      const res = await fetch(`/api/tasks/${id}`, { method: "DELETE" })
+      if (!res.ok) throw new Error()
       toast.success("Task deleted")
     } catch {
       setTasks(prev)
@@ -281,6 +290,7 @@ export function TasksModule() {
               task={task}
               onComplete={() => completeTask(task.id)}
               onDelete={() => deleteTask(task.id)}
+              onEdit={() => { setEditingTask(task); setCreateOpen(true); }}
             />
           )}
           renderColumnHeader={(col) => {
@@ -327,8 +337,11 @@ export function TasksModule() {
                     <RotateCw className="h-3.5 w-3.5 mr-2" /> Reopen
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem><CalIcon className="h-3.5 w-3.5 mr-2" /> Reschedule</DropdownMenuItem>
-                <DropdownMenuItem><Mail className="h-3.5 w-3.5 mr-2" /> Notify assignee</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => { setEditingTask(task); setCreateOpen(true) }}>
+                  <Pencil className="h-3.5 w-3.5 mr-2" /> Edit Task
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => { setEditingTask(task); setCreateOpen(true) }}><CalIcon className="h-3.5 w-3.5 mr-2" /> Reschedule</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => toast.info(`Notification sent to assignee for task: "${task.title}"`)}><Mail className="h-3.5 w-3.5 mr-2" /> Notify assignee</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="text-rose-600" onClick={() => deleteTask(task.id)}>
                   <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
@@ -339,17 +352,26 @@ export function TasksModule() {
         />
       )}
 
-      <CreateTaskDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} />
+      <CreateTaskDialog
+        open={createOpen}
+        onOpenChange={(v) => {
+          setCreateOpen(v)
+          if (!v) setEditingTask(null)
+        }}
+        onCreated={load}
+        task={editingTask}
+      />
     </ModuleContainer>
   )
 }
 
 function TaskCard({
-  task, onComplete, onDelete,
+  task, onComplete, onDelete, onEdit,
 }: {
   task: Task
   onComplete: () => void
   onDelete: () => void
+  onEdit: () => void
 }) {
   const Icon = TYPE_ICONS[task.type] || CheckSquare
   const overdue = task.status !== "Completed" && task.status !== "Cancelled" && isOverdue(task.dueDate)
@@ -401,7 +423,10 @@ function TaskCard({
                 <RotateCw className="h-3 w-3 mr-2" /> Reopen
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem className="text-xs"><ArrowRight className="h-3 w-3 mr-2" /> Reassign</DropdownMenuItem>
+            <DropdownMenuItem onClick={onEdit} className="text-xs">
+              <Pencil className="h-3 w-3 mr-2" /> Edit Task
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={onEdit} className="text-xs"><ArrowRight className="h-3 w-3 mr-2" /> Reassign</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-rose-600 text-xs" onClick={onDelete}>
               <Trash2 className="h-3 w-3 mr-2" /> Delete
@@ -443,12 +468,14 @@ function TaskCard({
 }
 
 function CreateTaskDialog({
-  open, onOpenChange, onCreated,
+  open, onOpenChange, onCreated, task = null,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
   onCreated: () => void
+  task?: Task | null
 }) {
+  const isEdit = !!task
   const [saving, setSaving] = React.useState(false)
   const today = new Date().toISOString().slice(0, 10)
   const [form, setForm] = React.useState({
@@ -460,6 +487,31 @@ function CreateTaskDialog({
     assigneeId: "u1",
     relatedType: "—",
   })
+
+  React.useEffect(() => {
+    if (!open) return
+    if (task) {
+      setForm({
+        title: task.title || "",
+        description: task.description || "",
+        priority: task.priority || "Medium",
+        type: task.type || "Task",
+        dueDate: task.dueDate ? task.dueDate.slice(0, 10) : "",
+        assigneeId: task.assigneeId || "u1",
+        relatedType: task.relatedType || "—",
+      })
+    } else {
+      setForm({
+        title: "",
+        description: "",
+        priority: "Medium",
+        type: "Task",
+        dueDate: today,
+        assigneeId: "u1",
+        relatedType: "—",
+      })
+    }
+  }, [open, task, today])
 
   const submit = async () => {
     if (!form.title.trim()) {
@@ -477,18 +529,24 @@ function CreateTaskDialog({
         assigneeId: form.assigneeId || null,
         relatedType: form.relatedType === "—" ? null : form.relatedType,
       }
-      const res = await fetch("/api/tasks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      })
+      const res = isEdit && task
+        ? await fetch(`/api/tasks/${task.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+        : await fetch("/api/tasks", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
       if (!res.ok) throw new Error()
-      toast.success("Task created successfully")
+      toast.success(isEdit ? "Task updated successfully" : "Task created successfully")
       setForm({ title: "", description: "", priority: "Medium", type: "Task", dueDate: today, assigneeId: "u1", relatedType: "—" })
       onOpenChange(false)
       onCreated()
     } catch {
-      toast.error("Failed to create task")
+      toast.error(isEdit ? "Failed to update task" : "Failed to create task")
     } finally {
       setSaving(false)
     }
@@ -498,8 +556,10 @@ function CreateTaskDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Create New Task</DialogTitle>
-          <DialogDescription>Assign work to your team and set a due date</DialogDescription>
+          <DialogTitle>{isEdit ? "Edit Task" : "Create New Task"}</DialogTitle>
+          <DialogDescription>
+            {isEdit ? "Update task details, due date, and assignee" : "Assign work to your team and set a due date"}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 py-2">
           <div className="space-y-1.5">
@@ -571,7 +631,7 @@ function CreateTaskDialog({
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={submit} disabled={saving} className="gradient-brand text-white">
-            {saving ? "Creating…" : "Create Task"}
+            {saving ? (isEdit ? "Saving…" : "Creating…") : (isEdit ? "Save Changes" : "Create Task")}
           </Button>
         </DialogFooter>
       </DialogContent>

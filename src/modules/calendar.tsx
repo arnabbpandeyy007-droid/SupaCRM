@@ -3,7 +3,7 @@
 import * as React from "react"
 import {
   CalendarDays, Plus, Phone, Mail, CalendarClock, CheckSquare, RotateCw,
-  AlertTriangle, ChevronLeft, ChevronRight, Inbox,
+  AlertTriangle, ChevronLeft, ChevronRight, Inbox, Pencil, Trash2, MoreHorizontal,
 } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
@@ -23,6 +23,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/com
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { ModuleContainer } from "@/components/crm/module-container"
 import { PageHeader } from "@/components/ui/page-header"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -120,6 +121,7 @@ export function CalendarModule() {
   const [selectedDate, setSelectedDate] = React.useState<Date>(new Date())
   const [month, setMonth] = React.useState<Date>(new Date())
   const [createOpen, setCreateOpen] = React.useState(false)
+  const [editingEvent, setEditingEvent] = React.useState<Task | null>(null)
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -295,7 +297,36 @@ export function CalendarModule() {
                 ) : (
                   <AnimatePresence mode="popLayout">
                     {agendaItems.map((task, idx) => (
-                      <AgendaItem key={task.id} task={task} idx={idx} />
+                      <AgendaItem
+                        key={task.id}
+                        task={task}
+                        idx={idx}
+                        onEdit={() => { setEditingEvent(task); setCreateOpen(true); }}
+                        onDelete={async () => {
+                          try {
+                            const res = await fetch(`/api/tasks/${task.id}`, { method: "DELETE" })
+                            if (!res.ok) throw new Error()
+                            toast.success("Event deleted")
+                            load()
+                          } catch {
+                            toast.error("Failed to delete event")
+                          }
+                        }}
+                        onComplete={async () => {
+                          try {
+                            const res = await fetch(`/api/tasks/${task.id}`, {
+                              method: "PATCH",
+                              headers: { "Content-Type": "application/json" },
+                              body: JSON.stringify({ status: task.status === "Completed" ? "Open" : "Completed" }),
+                            })
+                            if (!res.ok) throw new Error()
+                            toast.success(task.status === "Completed" ? "Event reopened" : "Event marked complete")
+                            load()
+                          } catch {
+                            toast.error("Failed to update event")
+                          }
+                        }}
+                      />
                     ))}
                   </AnimatePresence>
                 )}
@@ -340,15 +371,27 @@ export function CalendarModule() {
 
       <CreateEventDialog
         open={createOpen}
-        onOpenChange={setCreateOpen}
+        onOpenChange={(v) => {
+          setCreateOpen(v)
+          if (!v) setEditingEvent(null)
+        }}
         defaultDate={selectedDate}
         onCreated={load}
+        event={editingEvent}
       />
     </ModuleContainer>
   )
 }
 
-function AgendaItem({ task, idx }: { task: Task; idx: number }) {
+function AgendaItem({
+  task, idx, onEdit, onDelete, onComplete,
+}: {
+  task: Task
+  idx: number
+  onEdit: () => void
+  onDelete: () => void
+  onComplete: () => void
+}) {
   const Icon = TYPE_ICONS[task.type] || CheckSquare
   const due = task.dueDate ? new Date(task.dueDate) : null
   const overdue = task.status !== "Completed" && due && isOverdue(due) && !isToday(due)
@@ -395,7 +438,27 @@ function AgendaItem({ task, idx }: { task: Task; idx: number }) {
           <p className={cn("text-sm font-medium leading-snug", (completed || cancelled) && "line-through text-muted-foreground")}>
             {task.title}
           </p>
-          <StatusBadge tone={priorityTone(task.priority)} size="sm" dot>{task.priority}</StatusBadge>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <StatusBadge tone={priorityTone(task.priority)} size="sm" dot>{task.priority}</StatusBadge>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="icon" className="h-6 w-6 p-0 hover:bg-muted"><MoreHorizontal className="h-3.5 w-3.5 text-muted-foreground" /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-40 text-xs">
+                <DropdownMenuItem onClick={onComplete} className="text-xs">
+                  {completed ? <RotateCw className="h-3.5 w-3.5 mr-2" /> : <CheckSquare className="h-3.5 w-3.5 mr-2" />}
+                  {completed ? "Reopen" : "Mark complete"}
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onEdit} className="text-xs">
+                  <Pencil className="h-3.5 w-3.5 mr-2" /> Edit Event
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="text-rose-600 text-xs" onClick={onDelete}>
+                  <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         </div>
         {task.description && (
           <p className="text-xs text-muted-foreground line-clamp-1 mt-0.5">{task.description}</p>
@@ -427,13 +490,15 @@ function AgendaItem({ task, idx }: { task: Task; idx: number }) {
 }
 
 function CreateEventDialog({
-  open, onOpenChange, defaultDate, onCreated,
+  open, onOpenChange, defaultDate, onCreated, event = null,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
   defaultDate: Date
   onCreated: () => void
+  event?: Task | null
 }) {
+  const isEdit = !!event
   const [saving, setSaving] = React.useState(false)
   const [form, setForm] = React.useState({
     title: "",
@@ -446,13 +511,30 @@ function CreateEventDialog({
   })
 
   React.useEffect(() => {
-    if (open) {
-      setForm((f) => ({
-        ...f,
+    if (!open) return
+    if (event) {
+      const evDate = event.dueDate ? new Date(event.dueDate) : null
+      setForm({
+        title: event.title || "",
+        description: event.description || "",
+        type: event.type || "Meeting",
+        priority: event.priority || "Medium",
+        date: evDate ? format(evDate, "yyyy-MM-dd") : format(defaultDate, "yyyy-MM-dd"),
+        time: evDate ? format(evDate, "HH:mm") : "10:00",
+        assigneeId: event.assigneeId || "u1",
+      })
+    } else {
+      setForm({
+        title: "",
+        description: "",
+        type: "Meeting",
+        priority: "Medium",
         date: format(defaultDate, "yyyy-MM-dd"),
-      }))
+        time: "10:00",
+        assigneeId: "u1",
+      })
     }
-  }, [open, defaultDate])
+  }, [open, event, defaultDate])
 
   const submit = async () => {
     if (!form.title.trim()) {
@@ -462,27 +544,36 @@ function CreateEventDialog({
     setSaving(true)
     try {
       const dueDate = new Date(`${form.date}T${form.time || "09:00"}:00`)
-      const res = await fetch("/api/tasks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: form.title.trim(),
-          description: form.description || null,
-          type: form.type,
-          priority: form.priority,
-          dueDate: dueDate.toISOString(),
-          assigneeId: form.assigneeId || null,
-          status: "Open",
-          relatedType: null,
-        }),
-      })
+      const payload = {
+        title: form.title.trim(),
+        description: form.description || null,
+        type: form.type,
+        priority: form.priority,
+        dueDate: dueDate.toISOString(),
+        assigneeId: form.assigneeId || null,
+      }
+      const res = isEdit && event
+        ? await fetch(`/api/tasks/${event.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+        : await fetch("/api/tasks", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...payload,
+              status: "Open",
+              relatedType: null,
+            }),
+          })
       if (!res.ok) throw new Error()
-      toast.success("Event scheduled")
+      toast.success(isEdit ? "Event updated" : "Event scheduled")
       setForm({ title: "", description: "", type: "Meeting", priority: "Medium", date: format(defaultDate, "yyyy-MM-dd"), time: "10:00", assigneeId: "u1" })
       onOpenChange(false)
       onCreated()
     } catch {
-      toast.error("Failed to create event")
+      toast.error(isEdit ? "Failed to update event" : "Failed to create event")
     } finally {
       setSaving(false)
     }
@@ -492,8 +583,10 @@ function CreateEventDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>New Calendar Event</DialogTitle>
-          <DialogDescription>Schedule a meeting, call, or follow-up</DialogDescription>
+          <DialogTitle>{isEdit ? "Edit Calendar Event" : "New Calendar Event"}</DialogTitle>
+          <DialogDescription>
+            {isEdit ? "Update details of scheduled event" : "Schedule a meeting, call, or follow-up"}
+          </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 py-2">
           <div className="space-y-1.5">
@@ -564,7 +657,7 @@ function CreateEventDialog({
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
           <Button onClick={submit} disabled={saving} className="gradient-brand text-white">
-            {saving ? "Scheduling…" : "Schedule Event"}
+            {saving ? (isEdit ? "Saving…" : "Scheduling…") : (isEdit ? "Save Changes" : "Schedule Event")}
           </Button>
         </DialogFooter>
       </DialogContent>

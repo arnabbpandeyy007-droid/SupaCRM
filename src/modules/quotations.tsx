@@ -3,7 +3,7 @@
 import * as React from "react"
 import {
   FileText, Plus, MoreHorizontal, Eye, Trash2, Download, Mail, FileOutput,
-  Package, DollarSign, Clock, TrendingUp, X, Plus as PlusIcon, Calendar,
+  Package, IndianRupee, Clock, TrendingUp, X, Plus as PlusIcon, Calendar, Pencil,
 } from "lucide-react"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
@@ -112,6 +112,7 @@ export function QuotationsModule() {
   const [statusFilter, setStatusFilter] = React.useState("All")
   const [createOpen, setCreateOpen] = React.useState(false)
   const [viewing, setViewing] = React.useState<Quotation | null>(null)
+  const [editing, setEditing] = React.useState<Quotation | null>(null)
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -218,7 +219,7 @@ export function QuotationsModule() {
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard title="Total Quotations" value={stats.total} icon={FileText} subtitle="All time" gradient="brand" delay={0} />
-        <StatCard title="Accepted Value" value={formatCurrency(stats.acceptedValue, "INR", true)} icon={DollarSign} subtitle="Won quotes" gradient="teal" delay={0.05} />
+        <StatCard title="Accepted Value" value={formatCurrency(stats.acceptedValue, "INR", true)} icon={IndianRupee} subtitle="Won quotes" gradient="teal" delay={0.05} />
         <StatCard title="Pending" value={stats.pending} icon={Clock} subtitle="Draft + Sent" gradient="amber" delay={0.1} />
         <StatCard title="Conversion Rate" value={formatPercent(stats.conversion, 1)} icon={TrendingUp} subtitle="Accepted / total" gradient="violet" delay={0.15} />
       </div>
@@ -256,6 +257,7 @@ export function QuotationsModule() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
               <DropdownMenuItem onClick={() => setViewing(q)}><Eye className="h-3.5 w-3.5 mr-2" /> View details</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { setEditing(q); setCreateOpen(true) }}><Pencil className="h-3.5 w-3.5 mr-2" /> Edit</DropdownMenuItem>
               <DropdownMenuLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">Set status</DropdownMenuLabel>
               {STATUSES.filter((s) => s !== "All" && s !== q.status).map((s) => (
                 <DropdownMenuItem key={s} onClick={() => updateStatus(q.id, s)}>
@@ -276,85 +278,91 @@ export function QuotationsModule() {
         quotation={viewing}
         onOpenChange={(v) => { if (!v) setViewing(null) }}
         onStatusChange={(status) => viewing && updateStatus(viewing.id, status)}
+        onEdit={() => { if (viewing) { setEditing(viewing); setViewing(null); setCreateOpen(true); } }}
       />
 
       {/* Create dialog */}
-      <CreateQuotationDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={load} />
+      <CreateQuotationDialog
+        open={createOpen}
+        onOpenChange={(v) => {
+          setCreateOpen(v)
+          if (!v) setEditing(null)
+        }}
+        onCreated={load}
+        quotation={editing}
+      />
     </ModuleContainer>
   )
 }
 
 function QuotationDetailDialog({
-  quotation, onOpenChange, onStatusChange,
+  quotation, onOpenChange, onStatusChange, onEdit,
 }: {
   quotation: Quotation | null
   onOpenChange: (v: boolean) => void
   onStatusChange: (status: string) => void
+  onEdit: () => void
 }) {
   if (!quotation) return null
-  const items = parseItems(quotation.items)
+  const items: LineItem[] = parseItems(quotation.items)
 
   return (
     <Dialog open={!!quotation} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
-          <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start justify-between gap-3 pr-8">
             <div>
-              <DialogTitle className="flex items-center gap-2">
-                <Badge variant="outline" className="font-mono">{quotation.number}</Badge>
-                <StatusBadge tone={quoteStatusTone(quotation.status)} dot>{quotation.status}</StatusBadge>
-              </DialogTitle>
-              <DialogDescription className="mt-1">{quotation.subject}</DialogDescription>
+              <DialogTitle className="text-lg leading-snug">{quotation.subject}</DialogTitle>
+              <DialogDescription className="mt-1">
+                Quote #{quotation.number} · {quotation.customer?.name}
+              </DialogDescription>
             </div>
+            <StatusBadge tone={quoteStatusTone(quotation.status)} dot>{quotation.status}</StatusBadge>
           </div>
         </DialogHeader>
 
-        <div className="space-y-4">
-          {/* Meta */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-xs">
-            <div className="space-y-0.5">
-              <p className="text-muted-foreground uppercase tracking-wide text-[10px]">Customer</p>
-              <p className="font-medium truncate">{quotation.customer?.name || "—"}</p>
+        <div className="space-y-4 py-2">
+          {/* Summary bar */}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 rounded-xl border bg-muted/30 p-3 text-xs">
+            <div>
+              <span className="text-muted-foreground block mb-0.5">Valid Until</span>
+              <span className="font-semibold">{quotation.validUntil ? formatDate(quotation.validUntil, "MMM d, yyyy") : "—"}</span>
             </div>
-            <div className="space-y-0.5">
-              <p className="text-muted-foreground uppercase tracking-wide text-[10px]">Segment</p>
-              <p className="font-medium">{quotation.customer?.segment || "—"}</p>
+            <div>
+              <span className="text-muted-foreground block mb-0.5">Total Value</span>
+              <span className="font-semibold text-primary">{formatCurrency(quotation.total, "INR", true)}</span>
             </div>
-            <div className="space-y-0.5">
-              <p className="text-muted-foreground uppercase tracking-wide text-[10px] flex items-center gap-1"><Calendar className="h-2.5 w-2.5" /> Valid Until</p>
-              <p className="font-medium">{formatDate(quotation.validUntil)}</p>
+            <div>
+              <span className="text-muted-foreground block mb-0.5">Tax Rate</span>
+              <span className="font-semibold">{quotation.subtotal ? Math.round((quotation.tax / (quotation.subtotal - quotation.discount)) * 100) : 18}%</span>
             </div>
-            <div className="space-y-0.5">
-              <p className="text-muted-foreground uppercase tracking-wide text-[10px]">Created</p>
-              <p className="font-medium">{formatDate(quotation.createdAt)}</p>
+            <div>
+              <span className="text-muted-foreground block mb-0.5">Created Date</span>
+              <span className="font-semibold">{formatDate(quotation.createdAt)}</span>
             </div>
           </div>
 
-          <Separator />
-
-          {/* Line items */}
-          <div className="rounded-lg border border-border/60 overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/40 border-b">
-                <tr>
-                  <th className="text-left px-3 py-2 text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">Item</th>
-                  <th className="text-right px-3 py-2 text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">Qty</th>
-                  <th className="text-right px-3 py-2 text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">Price</th>
-                  <th className="text-right px-3 py-2 text-[10px] uppercase tracking-wide text-muted-foreground font-semibold">Total</th>
+          {/* Line items table */}
+          <div className="rounded-lg border overflow-hidden">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="bg-muted/40 border-b border-border/60">
+                  <th className="px-3 py-2 font-semibold">Item & SKU</th>
+                  <th className="px-3 py-2 text-right font-semibold w-16">Qty</th>
+                  <th className="px-3 py-2 text-right font-semibold w-24">Price</th>
+                  <th className="px-3 py-2 text-right font-semibold w-24">Total</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/60">
-                {items.length === 0 ? (
-                  <tr><td colSpan={4} className="px-3 py-6 text-center text-xs text-muted-foreground">No line items</td></tr>
-                ) : items.map((it, i) => (
+              <tbody>
+                {items.map((it, i) => (
                   <tr key={i}>
                     <td className="px-3 py-2">
                       <p className="text-sm font-medium">{it.name}</p>
                       {it.sku && <p className="text-[10px] text-muted-foreground font-mono">{it.sku}</p>}
                     </td>
-                    <td className="px-3 py-2 text-right text-sm tabular-nums">{it.qty}</td>
-                    <td className="px-3 py-2 text-right text-sm tabular-nums">{formatCurrency(it.price)}</td>
-                    <td className="px-3 py-2 text-right text-sm font-semibold tabular-nums">{formatCurrency(it.total)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{it.qty}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(it.price, "INR", true)}</td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">{formatCurrency(it.total, "INR", true)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -363,11 +371,11 @@ function QuotationDetailDialog({
 
           {/* Totals */}
           <div className="ml-auto w-full max-w-xs space-y-1.5 text-sm">
-            <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span className="tabular-nums">{formatCurrency(quotation.subtotal)}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Discount</span><span className="tabular-nums text-rose-600 dark:text-rose-400">−{formatCurrency(quotation.discount)}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Tax</span><span className="tabular-nums">+{formatCurrency(quotation.tax)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span className="tabular-nums">{formatCurrency(quotation.subtotal, "INR", true)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Discount</span><span className="tabular-nums text-rose-600 dark:text-rose-400">−{formatCurrency(quotation.discount, "INR", true)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Tax</span><span className="tabular-nums">+{formatCurrency(quotation.tax, "INR", true)}</span></div>
             <Separator />
-            <div className="flex justify-between text-base font-bold"><span>Total</span><span className="tabular-nums">{formatCurrency(quotation.total)}</span></div>
+            <div className="flex justify-between text-base font-bold"><span>Total</span><span className="tabular-nums">{formatCurrency(quotation.total, "INR", true)}</span></div>
           </div>
 
           {/* Terms & notes */}
@@ -390,14 +398,14 @@ function QuotationDetailDialog({
 
           {/* Actions */}
           <div className="flex flex-wrap gap-2 pt-2">
+            <Button size="sm" className="gradient-brand text-white gap-1.5" onClick={onEdit}>
+              <Pencil className="h-3.5 w-3.5" /> Edit
+            </Button>
             <Button size="sm" variant="outline" className="gap-1.5" onClick={() => toast.info("PDF export coming soon")}>
               <Download className="h-3.5 w-3.5" /> Download PDF
             </Button>
             <Button size="sm" variant="outline" className="gap-1.5" onClick={() => toast.info("Email draft opened")}>
               <Mail className="h-3.5 w-3.5" /> Email
-            </Button>
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => toast.info("Converted to invoice (demo)")}>
-              <FileOutput className="h-3.5 w-3.5" /> Convert to Invoice
             </Button>
             <div className="ml-auto">
               <Select value={quotation.status} onValueChange={onStatusChange}>
@@ -417,8 +425,14 @@ function QuotationDetailDialog({
 }
 
 function CreateQuotationDialog({
-  open, onOpenChange, onCreated,
-}: { open: boolean; onOpenChange: (v: boolean) => void; onCreated: () => void }) {
+  open, onOpenChange, onCreated, quotation = null,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  onCreated: () => void;
+  quotation?: Quotation | null
+}) {
+  const isEdit = !!quotation
   const [saving, setSaving] = React.useState(false)
   const [customers, setCustomers] = React.useState<Customer[]>([])
   const [products, setProducts] = React.useState<Product[]>([])
@@ -429,7 +443,7 @@ function CreateQuotationDialog({
     return d.toISOString().slice(0, 10)
   })
   const [discount, setDiscount] = React.useState(0)
-  const [taxRate, setTaxRate] = React.useState(10)
+  const [taxRate, setTaxRate] = React.useState(18)
   const [terms, setTerms] = React.useState("Net 30. Payment due within 30 days of invoice.")
   const [notes, setNotes] = React.useState("Thank you for choosing SupaBuyer.")
   const [items, setItems] = React.useState<Array<{ productId: string; qty: number }>>([])
@@ -439,6 +453,27 @@ function CreateQuotationDialog({
     fetch("/api/customers").then((r) => r.json()).then(setCustomers).catch(() => {})
     fetch("/api/products").then((r) => r.json()).then(setProducts).catch(() => {})
   }, [open])
+
+  React.useEffect(() => {
+    if (!open) return
+    if (quotation) {
+      setCustomerId(quotation.customerId || "")
+      setSubject(quotation.subject || "")
+      setValidUntil(quotation.validUntil ? quotation.validUntil.slice(0, 10) : "")
+      setDiscount(quotation.subtotal ? Math.round((quotation.discount / quotation.subtotal) * 100) : 0)
+      setTaxRate(quotation.subtotal ? Math.round((quotation.tax / (quotation.subtotal - quotation.discount)) * 100) : 18)
+      setTerms(quotation.terms || "")
+      setNotes(quotation.notes || "")
+      
+      const parsedItems = parseItems(quotation.items)
+      setItems(parsedItems.map(it => ({
+        productId: it.productId || "",
+        qty: it.qty || 1
+      })))
+    } else {
+      reset()
+    }
+  }, [open, quotation])
 
   const lineItems = React.useMemo(() => {
     return items.map((li) => {
@@ -479,7 +514,7 @@ function CreateQuotationDialog({
   }
 
   const reset = () => {
-    setCustomerId(""); setSubject(""); setDiscount(0); setTaxRate(10)
+    setCustomerId(""); setSubject(""); setDiscount(0); setTaxRate(18)
     setTerms("Net 30. Payment due within 30 days of invoice.")
     setNotes("Thank you for choosing SupaBuyer.")
     setItems([])
@@ -493,33 +528,41 @@ function CreateQuotationDialog({
     if (lineItems.length === 0) { toast.error("Add at least one line item"); return }
     setSaving(true)
     try {
-      const number = `Q-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000)}`
-      const res = await fetch("/api/quotations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          number,
-          customerId,
-          subject,
-          status: "Draft",
-          subtotal,
-          discount: discountAmt,
-          tax: taxAmt,
-          total,
-          currency: "INR",
-          validUntil: new Date(validUntil).toISOString(),
-          terms,
-          notes,
-          items: JSON.stringify(lineItems),
-        }),
-      })
+      const payload = {
+        customerId,
+        subject,
+        subtotal,
+        discount: discountAmt,
+        tax: taxAmt,
+        total,
+        currency: "INR",
+        validUntil: new Date(validUntil).toISOString(),
+        terms,
+        notes,
+        items: JSON.stringify(lineItems),
+      }
+      const res = isEdit && quotation
+        ? await fetch(`/api/quotations/${quotation.id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+        : await fetch("/api/quotations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...payload,
+              number: `Q-${new Date().getFullYear()}-${String(Math.floor(Math.random() * 9000) + 1000)}`,
+              status: "Draft",
+            }),
+          })
       if (!res.ok) throw new Error()
-      toast.success("Quotation created")
+      toast.success(isEdit ? "Quotation updated" : "Quotation created")
       reset()
       onOpenChange(false)
       onCreated()
     } catch {
-      toast.error("Failed to create quotation")
+      toast.error(isEdit ? "Failed to update quotation" : "Failed to create quotation")
     } finally {
       setSaving(false)
     }
@@ -529,8 +572,10 @@ function CreateQuotationDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Create New Quotation</DialogTitle>
-          <DialogDescription>Build a quote with line items — totals auto-calculated</DialogDescription>
+          <DialogTitle>{isEdit ? "Edit Quotation" : "Create New Quotation"}</DialogTitle>
+          <DialogDescription>
+            {isEdit ? "Update quote line items and details" : "Build a quote with line items — totals auto-calculated"}
+          </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-3 py-2">
@@ -628,11 +673,11 @@ function CreateQuotationDialog({
 
           {/* Totals */}
           <div className="ml-auto w-full max-w-xs space-y-1.5 text-sm rounded-lg bg-muted/40 p-3">
-            <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span className="tabular-nums">{formatCurrency(subtotal)}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Discount ({discount}%)</span><span className="tabular-nums text-rose-600 dark:text-rose-400">−{formatCurrency(discountAmt)}</span></div>
-            <div className="flex justify-between"><span className="text-muted-foreground">Tax ({taxRate}%)</span><span className="tabular-nums">+{formatCurrency(taxAmt)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Subtotal</span><span className="tabular-nums">{formatCurrency(subtotal, "INR", true)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Discount ({discount}%)</span><span className="tabular-nums text-rose-600 dark:text-rose-400">−{formatCurrency(discountAmt, "INR", true)}</span></div>
+            <div className="flex justify-between"><span className="text-muted-foreground">Tax ({taxRate}%)</span><span className="tabular-nums">+{formatCurrency(taxAmt, "INR", true)}</span></div>
             <Separator />
-            <div className="flex justify-between text-base font-bold"><span>Total</span><span className="tabular-nums">{formatCurrency(total)}</span></div>
+            <div className="flex justify-between text-base font-bold"><span>Total</span><span className="tabular-nums">{formatCurrency(total, "INR", true)}</span></div>
           </div>
 
           <div className="space-y-1.5">

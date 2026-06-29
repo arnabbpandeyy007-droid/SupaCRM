@@ -1,12 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
-export async function GET() {
-  const quotations = await db.quotation.findMany({
-    include: { customer: true },
-    orderBy: { createdAt: "desc" },
-  });
-  return NextResponse.json(quotations);
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const customerId = searchParams.get("customerId");
+
+    const quotations = await db.quotation.findMany({
+      where: {
+        ...(customerId ? { customerId } : {}),
+      },
+      include: { customer: true },
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json(quotations);
+  } catch (error) {
+    console.error("Quotations GET error:", error);
+    return NextResponse.json({ error: "Failed to load quotations" }, { status: 500 });
+  }
 }
 
 export async function POST(req: NextRequest) {

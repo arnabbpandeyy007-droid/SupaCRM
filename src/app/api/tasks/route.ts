@@ -5,11 +5,13 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const status = searchParams.get("status");
   const assigneeId = searchParams.get("assigneeId");
+  const customerId = searchParams.get("customerId");
 
   const tasks = await db.task.findMany({
     where: {
       ...(status && status !== "all" ? { status } : {}),
       ...(assigneeId && assigneeId !== "all" ? { assigneeId } : {}),
+      ...(customerId ? { customerId } : {}),
     },
     orderBy: [{ dueDate: "asc" }, { createdAt: "desc" }],
   });

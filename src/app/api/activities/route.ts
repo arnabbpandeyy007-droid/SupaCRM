@@ -6,11 +6,17 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const type = searchParams.get("type");
     const q = searchParams.get("q");
+    const leadId = searchParams.get("leadId");
+    const customerId = searchParams.get("customerId");
+    const opportunityId = searchParams.get("opportunityId");
 
     const activities = await db.activity.findMany({
       where: {
         ...(type && type !== "all" ? { type } : {}),
         ...(q ? { title: { contains: q } } : {}),
+        ...(leadId ? { leadId } : {}),
+        ...(customerId ? { customerId } : {}),
+        ...(opportunityId ? { opportunityId } : {}),
       },
       orderBy: { occurredAt: "desc" },
       take: 100,

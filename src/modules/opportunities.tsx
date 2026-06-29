@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import {
-  Target, Plus, TrendingUp, DollarSign, Trophy, Calendar, MoreHorizontal,
+  Target, Plus, TrendingUp, IndianRupee, Trophy, Calendar, MoreHorizontal,
   Trash2, Building2, Pencil, Eye, Download, LayoutGrid, List, Clock,
   User, Tag, Activity as ActivityIcon, FileText, Phone, Mail, Globe,
   Percent, ArrowRight, AlertTriangle,
@@ -134,11 +134,12 @@ export function OpportunitiesModule() {
     const prev = opps
     setOpps((os) => os.map((o) => (o.id === id ? { ...o, stage: to } : o)))
     try {
-      await fetch(`/api/opportunities/${id}`, {
+      const res = await fetch(`/api/opportunities/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ stage: to }),
       })
+      if (!res.ok) throw new Error()
       toast.success(`Deal moved to ${to}`)
     } catch {
       setOpps(prev)
@@ -151,7 +152,8 @@ export function OpportunitiesModule() {
     setOpps((os) => os.filter((o) => o.id !== id))
     if (viewing?.id === id) setViewing(null)
     try {
-      await fetch(`/api/opportunities/${id}`, { method: "DELETE" })
+      const res = await fetch(`/api/opportunities/${id}`, { method: "DELETE" })
+      if (!res.ok) throw new Error()
       toast.success("Deal deleted")
     } catch {
       setOpps(prev)
@@ -311,7 +313,7 @@ export function OpportunitiesModule() {
         <StatCard title="Open Pipeline" value={formatCurrency(totalPipeline, "INR", true)} icon={Target} gradient="brand" subtitle={`${activeOpps.length} active deals`} />
         <StatCard title="Weighted Forecast" value={formatCurrency(weightedPipeline, "INR", true)} icon={TrendingUp} gradient="amber" subtitle="Based on probability" />
         <StatCard title="Won This Period" value={formatCurrency(totalWon, "INR", true)} icon={Trophy} gradient="violet" subtitle={`${wonOpps.length} deals won`} />
-        <StatCard title="Avg Deal Size" value={formatCurrency(avgDeal, "INR", true)} icon={DollarSign} gradient="teal" subtitle="Closed won average" />
+        <StatCard title="Avg Deal Size" value={formatCurrency(avgDeal, "INR", true)} icon={IndianRupee} gradient="teal" subtitle="Closed won average" />
       </div>
 
       {/* View toggle */}
@@ -531,6 +533,8 @@ function CreateEditDealDialog({
     type: "New Business",
     source: "",
     ownerId: "u1",
+    lostReason: "",
+    competitors: "",
   })
 
   // Load customer options when dialog opens
@@ -558,11 +562,14 @@ function CreateEditDealDialog({
         type: deal.type || "New Business",
         source: deal.source || "",
         ownerId: deal.ownerId || "u1",
+        lostReason: deal.lostReason || "",
+        competitors: deal.competitors || "",
       })
     } else {
       setForm({
         title: "", customerId: "", value: "", stage: "Prospecting",
         probability: 20, expectedClose: "", type: "New Business", source: "", ownerId: "u1",
+        lostReason: "", competitors: "",
       })
     }
   }, [open, deal])
@@ -587,6 +594,8 @@ function CreateEditDealDialog({
       type: form.type,
       source: form.source || null,
       ownerId: form.ownerId,
+      lostReason: form.lostReason || null,
+      competitors: form.competitors || null,
     }
     try {
       const res = isEdit && deal
@@ -726,6 +735,28 @@ function CreateEditDealDialog({
               </Select>
             </div>
           </div>
+
+          {(form.stage === "Closed Lost") && (
+            <div className="space-y-1.5">
+              <Label className="text-xs">Lost Reason</Label>
+              <Textarea
+                value={form.lostReason}
+                onChange={(e) => setForm({ ...form, lostReason: e.target.value })}
+                placeholder="Why was this deal lost?"
+                rows={2}
+                className="text-sm resize-none"
+              />
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <Label className="text-xs">Competitors</Label>
+            <Input
+              value={form.competitors}
+              onChange={(e) => setForm({ ...form, competitors: e.target.value })}
+              placeholder="Salesforce, HubSpot…"
+            />
+          </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
@@ -802,7 +833,7 @@ function ViewDealDialog({
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <p className="text-[10px] uppercase tracking-wide text-muted-foreground flex items-center gap-1">
-                    <DollarSign className="h-3 w-3" /> Deal Value
+                    <IndianRupee className="h-3 w-3" /> Deal Value
                   </p>
                   <p className={cn(
                     "text-lg font-bold tabular-nums",

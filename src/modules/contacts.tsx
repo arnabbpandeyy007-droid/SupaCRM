@@ -4,9 +4,9 @@ import * as React from "react"
 import {
   Users, Plus, MoreHorizontal, Mail, Phone, Eye, Trash2, Star, Building2,
   Linkedin, MessageSquare, Edit, Download, Pencil, Clock, CheckCircle2,
-  FileText, Calendar, ArrowUpRight,
+  FileText, Calendar, ArrowUpRight, Sparkles, X,
 } from "lucide-react"
-import { motion } from "framer-motion"
+import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -19,6 +19,9 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog"
 import {
+  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction,
+} from "@/components/ui/alert-dialog"
+import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuTrigger, DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
@@ -26,6 +29,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { ModuleContainer } from "@/components/crm/module-container"
 import { PageHeader } from "@/components/ui/page-header"
 import { DataTable, type Column } from "@/components/crm/data-table"
@@ -72,13 +76,14 @@ interface ContactFormState {
   customerId: string
   isPrimary: boolean
   linkedin: string
+  twitter: string
   notes: string
 }
 
 const EMPTY_FORM: ContactFormState = {
   firstName: "", lastName: "", email: "", phone: "", mobile: "",
   title: "", department: "", customerId: "", isPrimary: false,
-  linkedin: "", notes: "",
+  linkedin: "", twitter: "", notes: "",
 }
 
 function contactToForm(c: Contact): ContactFormState {
@@ -93,6 +98,7 @@ function contactToForm(c: Contact): ContactFormState {
     customerId: c.customerId || "",
     isPrimary: c.isPrimary,
     linkedin: c.linkedin || "",
+    twitter: (c as any).twitter || "",
     notes: c.notes || "",
   }
 }
@@ -107,6 +113,9 @@ export function ContactsModule() {
   const [createOpen, setCreateOpen] = React.useState(false)
   const [viewContact, setViewContact] = React.useState<Contact | null>(null)
   const [editing, setEditing] = React.useState<Contact | null>(null)
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set())
+  const [bulkDeleteOpen, setBulkDeleteOpen] = React.useState(false)
+  const [mergeOpen, setMergeOpen] = React.useState(false)
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -138,7 +147,8 @@ export function ContactsModule() {
     const prev = contacts
     setContacts((cs) => cs.filter((c) => c.id !== id))
     try {
-      await fetch(`/api/contacts/${id}`, { method: "DELETE" })
+      const res = await fetch(`/api/contacts/${id}`, { method: "DELETE" })
+      if (!res.ok) throw new Error()
       toast.success("Contact deleted")
     } catch {
       setContacts(prev)
@@ -151,13 +161,30 @@ export function ContactsModule() {
     setEditing(contact)
   }
 
-  const exportCsv = () => {
-    if (contacts.length === 0) {
+  const bulkDelete = async () => {
+    const ids = Array.from(selectedIds)
+    if (ids.length === 0) return
+    const prev = contacts
+    setContacts((cs) => cs.filter((c) => !selectedIds.has(c.id)))
+    setBulkDeleteOpen(false)
+    setSelectedIds(new Set())
+    try {
+      const responses = await Promise.all(ids.map((id) => fetch(`/api/contacts/${id}`, { method: "DELETE" })))
+      if (responses.some(r => !r.ok)) throw new Error()
+      toast.success(`${ids.length} contacts deleted`)
+    } catch {
+      setContacts(prev)
+      toast.error("Some contacts could not be deleted")
+    }
+  }
+
+  const exportCsv = (list = contacts) => {
+    if (list.length === 0) {
       toast.error("No contacts to export")
       return
     }
     const headers = ["First Name", "Last Name", "Email", "Phone", "Mobile", "Title", "Department", "Company", "LinkedIn", "Primary", "Notes", "Created At"]
-    const rows = contacts.map((c) => [
+    const rows = list.map((c) => [
       c.firstName,
       c.lastName,
       c.email,
@@ -189,10 +216,34 @@ export function ContactsModule() {
     link.click()
     document.body.removeChild(link)
     URL.revokeObjectURL(url)
-    toast.success(`Exported ${contacts.length} contacts to CSV`)
+    toast.success(`Exported ${list.length} contacts to CSV`)
+  }
+
+  const allSelected = contacts.length > 0 && selectedIds.size === contacts.length
+
+  const checkboxColumn: Column<Contact> = {
+    key: "__select",
+    header: "",
+    width: "36px",
+    className: "pr-0",
+    cell: (r) => (
+      <Checkbox
+        checked={selectedIds.has(r.id)}
+        onCheckedChange={(v) => {
+          setSelectedIds((s) => {
+            const n = new Set(s)
+            if (v) n.add(r.id); else n.delete(r.id)
+            return n
+          })
+        }}
+        onClick={(e) => e.stopPropagation()}
+        aria-label={`Select ${r.firstName} ${r.lastName}`}
+      />
+    ),
   }
 
   const columns: Column<Contact>[] = [
+    checkboxColumn,
     {
       key: "name", header: "Contact", sortable: true, sortValue: (r) => `${r.firstName} ${r.lastName}`,
       cell: (r) => (
@@ -263,7 +314,7 @@ export function ContactsModule() {
         icon={Users}
         actions={
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={exportCsv} className="gap-1.5">
+            <Button size="sm" variant="outline" onClick={() => exportCsv()} className="gap-1.5">
               <Download className="h-4 w-4" /> Export
             </Button>
             <Button size="sm" className="gradient-brand text-white shadow-brand gap-1.5" onClick={() => setCreateOpen(true)}>
@@ -280,6 +331,58 @@ export function ContactsModule() {
         <StatCard title="Linked to Company" value={withCompanyCount} icon={Building2} subtitle={`${contacts.length - withCompanyCount} unlinked`} gradient="teal" delay={0.1} />
         <StatCard title="With LinkedIn" value={contacts.filter((c) => c.linkedin).length} icon={Linkedin} subtitle="Social profiles" gradient="violet" delay={0.15} />
       </div>
+
+      {/* Bulk action bar */}
+      <AnimatePresence>
+        {selectedIds.size > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18 }}
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 my-2 animate-in fade-in zoom-in-95"
+          >
+            <span className="text-sm font-medium">
+              {selectedIds.size} selected
+            </span>
+            <div className="h-4 w-px bg-border mx-1" />
+            <Button
+              variant="ghost" size="sm" className="h-8 text-xs"
+              onClick={() => allSelected ? setSelectedIds(new Set()) : setSelectedIds(new Set(contacts.map((c) => c.id)))}
+            >
+              {allSelected ? "Clear selection" : "Select all"}
+            </Button>
+            <Button
+              variant="ghost" size="sm" className="h-8 text-xs gap-1.5"
+              onClick={() => exportCsv(contacts.filter((c) => selectedIds.has(c.id)))}
+            >
+              <Download className="h-3.5 w-3.5" /> Export selected
+            </Button>
+            {selectedIds.size === 2 && (
+              <Button
+                variant="ghost" size="sm" className="h-8 text-xs gap-1.5 text-primary hover:bg-primary/10"
+                onClick={() => setMergeOpen(true)}
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Merge selected
+              </Button>
+            )}
+            <div className="flex-1" />
+            <Button
+              variant="ghost" size="sm" className="h-8 text-xs gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+              onClick={() => setBulkDeleteOpen(true)}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete selected
+            </Button>
+            <Button
+              variant="ghost" size="icon" className="h-8 w-8"
+              onClick={() => setSelectedIds(new Set())}
+              aria-label="Clear selection"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {loading ? (
         <Card>
@@ -321,9 +424,11 @@ export function ContactsModule() {
                     <Phone className="h-3.5 w-3.5 mr-2" /> Call
                   </DropdownMenuItem>
                 )}
-                <DropdownMenuItem onClick={() => contact.linkedin && window.open(contact.linkedin, "_blank")}>
-                  <Linkedin className="h-3.5 w-3.5 mr-2" /> LinkedIn
-                </DropdownMenuItem>
+                {contact.linkedin && (
+                  <DropdownMenuItem onClick={() => window.open(contact.linkedin!, "_blank")}>
+                    <Linkedin className="h-3.5 w-3.5 mr-2" /> LinkedIn
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem className="text-rose-600" onClick={() => deleteContact(contact.id)}>
                   <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
@@ -360,6 +465,40 @@ export function ContactsModule() {
         customers={customers}
         contact={editing}
       />
+
+      {/* Bulk delete confirmation */}
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {selectedIds.size} contacts?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete the selected contacts and remove them from all linked companies and deals. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+              onClick={bulkDelete}
+            >
+              <Trash2 className="h-4 w-4 mr-2" /> Delete {selectedIds.size} contacts
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {mergeOpen && (
+        <MergeContactsDialog
+          open={mergeOpen}
+          onOpenChange={setMergeOpen}
+          contactA={contacts.find((c) => c.id === Array.from(selectedIds)[0])!}
+          contactB={contacts.find((c) => c.id === Array.from(selectedIds)[1])!}
+          onMerged={() => {
+            setSelectedIds(new Set())
+            load()
+          }}
+        />
+      )}
     </ModuleContainer>
   )
 }
@@ -637,11 +776,16 @@ function ContactFormDialog({
     }
     setSaving(true)
     try {
+      const payload = {
+        ...form,
+        department: form.department === "none" ? "" : form.department,
+        customerId: form.customerId === "_none" || form.customerId === "unlinked" || form.customerId === "" ? null : form.customerId,
+      }
       if (isEdit && contact) {
         const res = await fetch(`/api/contacts/${contact.id}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(form),
+          body: JSON.stringify(payload),
         })
         if (!res.ok) throw new Error()
         toast.success("Contact updated successfully")
@@ -649,7 +793,7 @@ function ContactFormDialog({
         const res = await fetch("/api/contacts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(form),
+          body: JSON.stringify(payload),
         })
         if (!res.ok) throw new Error()
         toast.success("Contact created successfully")
@@ -672,7 +816,7 @@ function ContactFormDialog({
             {isEdit ? "Edit Contact" : "Create New Contact"}
           </DialogTitle>
           <DialogDescription>
-            {isEdit ? "Update contact information" : "Add a person to your address book"}
+            {isEdit ? "Update details for this contact" : "Add a new contact to your database"}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 py-2">
@@ -682,35 +826,38 @@ function ContactFormDialog({
           </div>
           <div className="space-y-1.5"><Label className="text-xs">Email *</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="jane@company.com" /></div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5"><Label className="text-xs">Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1 555-0100" /></div>
-            <div className="space-y-1.5"><Label className="text-xs">Mobile</Label><Input value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} placeholder="+1 555-0200" /></div>
+            <div className="space-y-1.5"><Label className="text-xs">Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+91 98765 43210" /></div>
+            <div className="space-y-1.5"><Label className="text-xs">Mobile</Label><Input value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} placeholder="+91 98765 43210" /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label className="text-xs">Title</Label><Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="VP Marketing" /></div>
             <div className="space-y-1.5">
               <Label className="text-xs">Department</Label>
-              <Select value={form.department} onValueChange={(v) => setForm({ ...form, department: v })}>
+              <Select value={form.department || "none"} onValueChange={(v) => setForm({ ...form, department: v })}>
                 <SelectTrigger><SelectValue placeholder="Select department" /></SelectTrigger>
-                <SelectContent>{DEPARTMENTS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}</SelectContent>
+                <SelectContent>
+                  <SelectItem value="none">No Department</SelectItem>
+                  {DEPARTMENTS.map((d) => <SelectItem key={d} value={d}>{d}</SelectItem>)}
+                </SelectContent>
               </Select>
             </div>
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Company</Label>
-            <Select value={form.customerId} onValueChange={(v) => setForm({ ...form, customerId: v })}>
+            <Select value={form.customerId || "unlinked"} onValueChange={(v) => setForm({ ...form, customerId: v })}>
               <SelectTrigger><SelectValue placeholder="Link to customer (optional)" /></SelectTrigger>
               <SelectContent>
-                {customers.length === 0 ? (
-                  <SelectItem value="_none" disabled>No customers available</SelectItem>
-                ) : (
-                  customers.slice(0, 50).map((c) => (
-                    <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
-                  ))
-                )}
+                <SelectItem value="unlinked">Unlinked / No Company</SelectItem>
+                {customers.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1.5"><Label className="text-xs">LinkedIn URL</Label><Input value={form.linkedin} onChange={(e) => setForm({ ...form, linkedin: e.target.value })} placeholder="https://linkedin.com/in/…" /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5"><Label className="text-xs">LinkedIn URL</Label><Input value={form.linkedin} onChange={(e) => setForm({ ...form, linkedin: e.target.value })} placeholder="https://linkedin.com/in/…" /></div>
+            <div className="space-y-1.5"><Label className="text-xs">Twitter URL</Label><Input value={form.twitter} onChange={(e) => setForm({ ...form, twitter: e.target.value })} placeholder="https://twitter.com/…" /></div>
+          </div>
           <div className="space-y-1.5"><Label className="text-xs">Notes</Label><Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Notes about this contact…" rows={2} /></div>
           <label className="flex items-center gap-2 cursor-pointer rounded-lg border border-border/60 p-3 hover:bg-muted/40 transition-colors">
             <Checkbox
@@ -733,3 +880,232 @@ function ContactFormDialog({
     </Dialog>
   )
 }
+
+// ============================================================
+// Merge Contacts Dialog (Side-by-side comparison & merge)
+// ============================================================
+function MergeContactsDialog({
+  open, onOpenChange, contactA, contactB, onMerged,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  contactA: Contact
+  contactB: Contact
+  onMerged: () => void
+}) {
+  const [primaryId, setPrimaryId] = React.useState<string>(contactA.id)
+  const [merging, setMerging] = React.useState(false)
+
+  // Combined state of fields to keep
+  const [fields, setFields] = React.useState<Record<string, any>>({
+    firstName: contactA.firstName || "",
+    lastName: contactA.lastName || "",
+    email: contactA.email || "",
+    phone: contactA.phone || "",
+    mobile: contactA.mobile || "",
+    title: contactA.title || "",
+    department: contactA.department || "",
+    customerId: contactA.customerId || "",
+    linkedin: contactA.linkedin || "",
+    notes: contactA.notes || "",
+    isPrimary: contactA.isPrimary || false,
+  })
+
+  React.useEffect(() => {
+    if (open) {
+      setPrimaryId(contactA.id)
+      setFields({
+        firstName: contactA.firstName || "",
+        lastName: contactA.lastName || "",
+        email: contactA.email || "",
+        phone: contactA.phone || "",
+        mobile: contactA.mobile || "",
+        title: contactA.title || "",
+        department: contactA.department || "",
+        customerId: contactA.customerId || "",
+        linkedin: contactA.linkedin || "",
+        notes: contactA.notes || "",
+        isPrimary: contactA.isPrimary || false,
+      })
+    }
+  }, [open, contactA, contactB])
+
+  const duplicateId = primaryId === contactA.id ? contactB.id : contactA.id
+
+  const selectFieldSource = (key: string, value: any) => {
+    setFields((prev) => ({ ...prev, [key]: value }))
+  }
+
+  const handleMerge = async () => {
+    setMerging(true)
+    try {
+      const res = await fetch("/api/contacts/merge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          primaryId,
+          duplicateId,
+          fields,
+        }),
+      })
+      if (!res.ok) throw new Error()
+      toast.success("Contacts merged successfully")
+      onOpenChange(false)
+      onMerged()
+    } catch {
+      toast.error("Failed to merge contacts")
+    } finally {
+      setMerging(false)
+    }
+  }
+
+  const renderCompareRow = (label: string, fieldKey: string) => {
+    const valA = (contactA as any)[fieldKey] || ""
+    const valB = (contactB as any)[fieldKey] || ""
+
+    return (
+      <div className="grid grid-cols-3 gap-3 items-center border-b border-border/40 py-2 text-xs">
+        <span className="font-semibold text-muted-foreground">{label}</span>
+        <button
+          type="button"
+          onClick={() => selectFieldSource(fieldKey, valA)}
+          className={cn(
+            "p-2 rounded text-left border transition-colors truncate",
+            fields[fieldKey] === valA
+              ? "border-primary bg-primary/5 font-medium text-primary"
+              : "border-border/60 hover:bg-muted/50"
+          )}
+        >
+          {fieldKey === "isPrimary"
+            ? (valA ? "Yes" : "No")
+            : (String(valA) || <span className="italic text-muted-foreground/50">empty</span>)}
+        </button>
+        <button
+          type="button"
+          onClick={() => selectFieldSource(fieldKey, valB)}
+          className={cn(
+            "p-2 rounded text-left border transition-colors truncate",
+            fields[fieldKey] === valB
+              ? "border-primary bg-primary/5 font-medium text-primary"
+              : "border-border/60 hover:bg-muted/50"
+          )}
+        >
+          {fieldKey === "isPrimary"
+            ? (valB ? "Yes" : "No")
+            : (String(valB) || <span className="italic text-muted-foreground/50">empty</span>)}
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
+        <DialogHeader className="p-5 pb-2 shrink-0">
+          <DialogTitle className="flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-primary" /> Merge Duplicate Contacts
+          </DialogTitle>
+          <DialogDescription>
+            Select the primary contact record to preserve. The other contact will be merged and deleted. All associated opportunities, tickets, tasks, and activities will be moved to the primary contact.
+          </DialogDescription>
+        </DialogHeader>
+
+        <ScrollArea className="flex-1 px-5 py-2">
+          <div className="space-y-4">
+            {/* Primary selection */}
+            <div className="grid grid-cols-3 gap-3 items-center bg-muted/40 p-3 rounded-lg border">
+              <span className="text-xs font-semibold text-muted-foreground">Select Primary Record</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrimaryId(contactA.id)
+                  setFields({
+                    firstName: contactA.firstName || "",
+                    lastName: contactA.lastName || "",
+                    email: contactA.email || "",
+                    phone: contactA.phone || "",
+                    mobile: contactA.mobile || "",
+                    title: contactA.title || "",
+                    department: contactA.department || "",
+                    customerId: contactA.customerId || "",
+                    linkedin: contactA.linkedin || "",
+                    notes: contactA.notes || "",
+                    isPrimary: contactA.isPrimary || false,
+                  })
+                }}
+                className={cn(
+                  "p-2.5 rounded text-left border flex flex-col gap-0.5 min-w-0 transition-colors",
+                  primaryId === contactA.id
+                    ? "border-primary bg-primary/10 font-semibold text-primary"
+                    : "border-border bg-background hover:bg-muted/50"
+                )}
+              >
+                <span className="text-xs truncate font-medium">{contactA.firstName} {contactA.lastName}</span>
+                <span className="text-[10px] text-muted-foreground truncate">{contactA.email || "No Email"}</span>
+                <span className="text-[9px] mt-1 text-primary-500 font-bold uppercase">Record A (Keep)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrimaryId(contactB.id)
+                  setFields({
+                    firstName: contactB.firstName || "",
+                    lastName: contactB.lastName || "",
+                    email: contactB.email || "",
+                    phone: contactB.phone || "",
+                    mobile: contactB.mobile || "",
+                    title: contactB.title || "",
+                    department: contactB.department || "",
+                    customerId: contactB.customerId || "",
+                    linkedin: contactB.linkedin || "",
+                    notes: contactB.notes || "",
+                    isPrimary: contactB.isPrimary || false,
+                  })
+                }}
+                className={cn(
+                  "p-2.5 rounded text-left border flex flex-col gap-0.5 min-w-0 transition-colors",
+                  primaryId === contactB.id
+                    ? "border-primary bg-primary/10 font-semibold text-primary"
+                    : "border-border bg-background hover:bg-muted/50"
+                )}
+              >
+                <span className="text-xs truncate font-medium">{contactB.firstName} {contactB.lastName}</span>
+                <span className="text-[10px] text-muted-foreground truncate">{contactB.email || "No Email"}</span>
+                <span className="text-[9px] mt-1 text-primary-500 font-bold uppercase">Record B (Keep)</span>
+              </button>
+            </div>
+
+            {/* Field comparison table */}
+            <div className="space-y-1 rounded-lg border border-border/60 bg-card p-3">
+              <div className="grid grid-cols-3 gap-3 text-[10px] uppercase font-bold text-muted-foreground border-b pb-2 mb-2">
+                <span>Field</span>
+                <span>Values from Record A</span>
+                <span>Values from Record B</span>
+              </div>
+              {renderCompareRow("First Name", "firstName")}
+              {renderCompareRow("Last Name", "lastName")}
+              {renderCompareRow("Email", "email")}
+              {renderCompareRow("Phone", "phone")}
+              {renderCompareRow("Mobile", "mobile")}
+              {renderCompareRow("Title", "title")}
+              {renderCompareRow("Department", "department")}
+              {renderCompareRow("LinkedIn", "linkedin")}
+              {renderCompareRow("Primary Contact", "isPrimary")}
+              {renderCompareRow("Notes", "notes")}
+            </div>
+          </div>
+        </ScrollArea>
+
+        <DialogFooter className="p-5 pt-3 shrink-0 bg-muted/20 border-t border-border/40">
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={merging}>
+            Cancel
+          </Button>
+          <Button onClick={handleMerge} disabled={merging} className="gradient-brand text-white shadow-brand animate-in fade-in">
+            {merging ? "Merging…" : "Merge Contacts"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+

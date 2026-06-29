@@ -94,6 +94,9 @@ interface LeadFormState {
   estimatedValue: number
   industry: string
   notes: string
+  country: string
+  city: string
+  tags: string
 }
 
 // ---------- Constants ----------
@@ -105,6 +108,7 @@ const EMPTY_FORM: LeadFormState = {
   firstName: "", lastName: "", email: "", phone: "", company: "",
   title: "", source: "Website", status: "New", estimatedValue: 0,
   industry: "", notes: "",
+  country: "", city: "", tags: "",
 }
 
 // ---------- CSV helpers ----------
@@ -182,6 +186,7 @@ export function LeadsModule() {
   const [convertLead, setConvertLead] = React.useState<Lead | null>(null)
   const [selected, setSelected] = React.useState<Set<string>>(new Set())
   const [bulkDeleteOpen, setBulkDeleteOpen] = React.useState(false)
+  const [mergeOpen, setMergeOpen] = React.useState(false)
 
   const setRoute = useUIStore((s) => s.setRoute)
 
@@ -189,7 +194,13 @@ export function LeadsModule() {
     setLoading(true)
     try {
       const res = await fetch("/api/leads")
-      if (res.ok) setLeads(await res.json())
+      if (res.ok) {
+        setLeads(await res.json())
+      } else {
+        throw new Error()
+      }
+    } catch {
+      toast.error("Failed to load leads")
     } finally {
       setLoading(false)
     }
@@ -266,60 +277,11 @@ export function LeadsModule() {
     if (!convertLead) return
     const lead = convertLead
     try {
-      // 1. Create Customer (use company if present, else full name)
-      const customerRes = await fetch("/api/customers", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: lead.company || `${lead.firstName} ${lead.lastName}`,
-          type: lead.company ? "Company" : "Individual",
-          email: lead.email,
-          phone: lead.phone || null,
-          industry: lead.industry || null,
-          country: lead.country || null,
-          city: lead.city || null,
-          segment: "Startup",
-          status: "Active",
-          ownerId: lead.ownerId || "u1",
-          lifetimeValue: lead.estimatedValue,
-        }),
+      const res = await fetch(`/api/leads/${lead.id}/convert`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" }
       })
-      if (!customerRes.ok) throw new Error("customer")
-      const customer = await customerRes.json()
-
-      // 2. Create Contact linked to customer
-      await fetch("/api/contacts", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          firstName: lead.firstName,
-          lastName: lead.lastName,
-          email: lead.email,
-          phone: lead.phone || null,
-          title: lead.title || null,
-          customerId: customer.id,
-          isPrimary: true,
-        }),
-      })
-
-      // 3. Create Opportunity (deal) linked to customer
-      await fetch("/api/opportunities", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: `${lead.company || lead.firstName + " " + lead.lastName} — Deal`,
-          customerId: customer.id,
-          value: lead.estimatedValue,
-          stage: "Qualification",
-          probability: 30,
-          source: lead.source,
-          type: "New Business",
-          ownerId: lead.ownerId || "u1",
-        }),
-      })
-
-      // 4. Mark lead as Won/Converted
-      await fetch(`/api/leads/${lead.id}`, {
-        method: "PATCH", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "Won" }),
-      })
+      if (!res.ok) throw new Error("conversion failed")
 
       toast.success("Lead converted successfully — Customer, Contact, and Deal created")
       setConvertLead(null)
@@ -495,6 +457,14 @@ export function LeadsModule() {
             >
               <Download className="h-3.5 w-3.5" /> Export selected
             </Button>
+            {selected.size === 2 && (
+              <Button
+                variant="ghost" size="sm" className="h-8 text-xs gap-1.5 text-primary hover:bg-primary/10"
+                onClick={() => setMergeOpen(true)}
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Merge selected
+              </Button>
+            )}
             <div className="flex-1" />
             <Button
               variant="ghost" size="sm" className="h-8 text-xs gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
@@ -637,6 +607,19 @@ export function LeadsModule() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {mergeOpen && (
+        <MergeLeadsDialog
+          open={mergeOpen}
+          onOpenChange={setMergeOpen}
+          leadA={leads.find((l) => l.id === Array.from(selected)[0])!}
+          leadB={leads.find((l) => l.id === Array.from(selected)[1])!}
+          onMerged={() => {
+            setSelected(new Set())
+            load()
+          }}
+        />
+      )}
     </ModuleContainer>
   )
 }
@@ -742,7 +725,7 @@ function LeadFormFields({
       <div className="grid grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label className="text-xs">Phone</Label>
-          <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1 555-0100" />
+          <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+91 98765 43210" />
         </div>
         <div className="space-y-1.5">
           <Label className="text-xs">Company</Label>
@@ -786,6 +769,20 @@ function LeadFormFields({
       <div className="space-y-1.5">
         <Label className="text-xs">Notes</Label>
         <Textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Initial notes about this lead…" rows={2} />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label className="text-xs">Country</Label>
+          <Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder="India" />
+        </div>
+        <div className="space-y-1.5">
+          <Label className="text-xs">City</Label>
+          <Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="Mumbai" />
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label className="text-xs">Tags (comma-separated)</Label>
+        <Input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="Hot, Enterprise" />
       </div>
     </div>
   )
@@ -897,6 +894,9 @@ function EditLeadDialog({
         estimatedValue: lead.estimatedValue ?? 0,
         industry: lead.industry || "",
         notes: lead.notes || "",
+        country: lead.country || "",
+        city: lead.city || "",
+        tags: lead.tags || "",
       })
     }
   }, [lead])
@@ -923,6 +923,9 @@ function EditLeadDialog({
           estimatedValue: form.estimatedValue,
           industry: form.industry,
           notes: form.notes,
+          country: form.country,
+          city: form.city,
+          tags: form.tags,
         }),
       })
       if (!res.ok) throw new Error()
@@ -978,11 +981,10 @@ function ViewLeadDialog({
     if (!lead) { setActivities([]); return }
     let cancelled = false
     setLoadingActivities(true)
-    fetch("/api/activities")
+    fetch(`/api/activities?leadId=${lead.id}`)
       .then((r) => r.ok ? r.json() : [])
-      .then((all: Activity[]) => {
+      .then((matched: Activity[]) => {
         if (cancelled) return
-        const matched = all.filter((a) => a.leadId === lead.id)
         setActivities(matched.length > 0 ? matched : mockActivitiesForLead(lead))
       })
       .catch(() => {
@@ -1408,3 +1410,233 @@ function ImportLeadDialog({
     </Dialog>
   )
 }
+
+// ============================================================
+// Merge Leads Dialog (Side-by-side comparison & merge)
+// ============================================================
+function MergeLeadsDialog({
+  open, onOpenChange, leadA, leadB, onMerged,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  leadA: Lead
+  leadB: Lead
+  onMerged: () => void
+}) {
+  const [primaryId, setPrimaryId] = React.useState<string>(leadA.id)
+  const [merging, setMerging] = React.useState(false)
+
+  // Combined state of fields to keep
+  const [fields, setFields] = React.useState<Record<string, any>>({
+    firstName: leadA.firstName || "",
+    lastName: leadA.lastName || "",
+    email: leadA.email || "",
+    phone: leadA.phone || "",
+    company: leadA.company || "",
+    title: leadA.title || "",
+    source: leadA.source || "Website",
+    status: leadA.status || "New",
+    estimatedValue: leadA.estimatedValue || 0,
+    industry: leadA.industry || "",
+    notes: leadA.notes || "",
+    country: leadA.country || "",
+    city: leadA.city || "",
+    tags: leadA.tags || "",
+  })
+
+  const duplicateId = primaryId === leadA.id ? leadB.id : leadA.id
+
+  const selectFieldSource = (key: string, value: any) => {
+    setFields((prev) => ({ ...prev, [key]: value }))
+  }
+
+  const handleMerge = async () => {
+    setMerging(true)
+    try {
+      const res = await fetch("/api/leads/merge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          primaryId,
+          duplicateId,
+          fields,
+        }),
+      })
+      if (!res.ok) throw new Error()
+      toast.success("Leads merged successfully")
+      onOpenChange(false)
+      onMerged()
+    } catch {
+      toast.error("Failed to merge leads")
+    } finally {
+      setMerging(false)
+    }
+  }
+
+  // Row helper
+  const renderCompareRow = (label: string, fieldKey: string) => {
+    const valA = (leadA as any)[fieldKey] || ""
+    const valB = (leadB as any)[fieldKey] || ""
+
+    return (
+      <div className="grid grid-cols-3 gap-3 items-center border-b border-border/40 py-2 text-xs">
+        <span className="font-semibold text-muted-foreground">{label}</span>
+        <button
+          type="button"
+          onClick={() => selectFieldSource(fieldKey, valA)}
+          className={cn(
+            "p-2 rounded text-left border transition-colors truncate",
+            fields[fieldKey] === valA
+              ? "border-primary bg-primary/5 font-medium text-primary"
+              : "border-border/60 hover:bg-muted/50"
+          )}
+        >
+          {String(valA) || <span className="italic text-muted-foreground/50">empty</span>}
+        </button>
+        <button
+          type="button"
+          onClick={() => selectFieldSource(fieldKey, valB)}
+          className={cn(
+            "p-2 rounded text-left border transition-colors truncate",
+            fields[fieldKey] === valB
+              ? "border-primary bg-primary/5 font-medium text-primary"
+              : "border-border/60 hover:bg-muted/50"
+          )}
+        >
+          {String(valB) || <span className="italic text-muted-foreground/50">empty</span>}
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
+        <DialogHeader className="p-5 pb-2 shrink-0">
+          <DialogTitle className="flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-primary" /> Merge Duplicate Leads
+          </DialogTitle>
+          <DialogDescription>
+            Choose which lead record is the primary account, and select the values you want to preserve. The duplicate record will be deleted, and all activity history will be transferred.
+          </DialogDescription>
+        </DialogHeader>
+
+        <ScrollArea className="flex-1 px-5 py-2">
+          <div className="space-y-4">
+            {/* Primary selection */}
+            <div className="grid grid-cols-3 gap-3 items-center bg-muted/40 p-3 rounded-lg border">
+              <span className="text-xs font-semibold text-muted-foreground">Select Primary Record</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrimaryId(leadA.id)
+                  setFields({
+                    firstName: leadA.firstName || "",
+                    lastName: leadA.lastName || "",
+                    email: leadA.email || "",
+                    phone: leadA.phone || "",
+                    company: leadA.company || "",
+                    title: leadA.title || "",
+                    source: leadA.source || "Website",
+                    status: leadA.status || "New",
+                    estimatedValue: leadA.estimatedValue || 0,
+                    industry: leadA.industry || "",
+                    notes: leadA.notes || "",
+                    country: leadA.country || "",
+                    city: leadA.city || "",
+                    tags: leadA.tags || "",
+                  })
+                }}
+                className={cn(
+                  "p-2.5 rounded text-left border flex flex-col gap-0.5 min-w-0 transition-colors",
+                  primaryId === leadA.id
+                    ? "border-primary bg-primary/10 font-semibold text-primary"
+                    : "border-border bg-background hover:bg-muted/50"
+                )}
+              >
+                <span className="text-xs truncate">{leadA.firstName} {leadA.lastName}</span>
+                <span className="text-[10px] text-muted-foreground truncate">{leadA.company || leadA.email}</span>
+                <span className={cn(
+                  "text-[9px] mt-1 font-bold uppercase",
+                  primaryId === leadA.id ? "text-primary" : "text-rose-500"
+                )}>
+                  {primaryId === leadA.id ? "Record A (Keep)" : "Record A (Delete)"}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrimaryId(leadB.id)
+                  setFields({
+                    firstName: leadB.firstName || "",
+                    lastName: leadB.lastName || "",
+                    email: leadB.email || "",
+                    phone: leadB.phone || "",
+                    company: leadB.company || "",
+                    title: leadB.title || "",
+                    source: leadB.source || "Website",
+                    status: leadB.status || "New",
+                    estimatedValue: leadB.estimatedValue || 0,
+                    industry: leadB.industry || "",
+                    notes: leadB.notes || "",
+                    country: leadB.country || "",
+                    city: leadB.city || "",
+                    tags: leadB.tags || "",
+                  })
+                }}
+                className={cn(
+                  "p-2.5 rounded text-left border flex flex-col gap-0.5 min-w-0 transition-colors",
+                  primaryId === leadB.id
+                    ? "border-primary bg-primary/10 font-semibold text-primary"
+                    : "border-border bg-background hover:bg-muted/50"
+                )}
+              >
+                <span className="text-xs truncate">{leadB.firstName} {leadB.lastName}</span>
+                <span className="text-[10px] text-muted-foreground truncate">{leadB.company || leadB.email}</span>
+                <span className={cn(
+                  "text-[9px] mt-1 font-bold uppercase",
+                  primaryId === leadB.id ? "text-primary" : "text-rose-500"
+                )}>
+                  {primaryId === leadB.id ? "Record B (Keep)" : "Record B (Delete)"}
+                </span>
+              </button>
+            </div>
+
+            {/* Field comparison table */}
+            <div className="space-y-1 rounded-lg border border-border/60 bg-card p-3">
+              <div className="grid grid-cols-3 gap-3 text-[10px] uppercase font-bold text-muted-foreground border-b pb-2 mb-2">
+                <span>Field</span>
+                <span>Values from Record A</span>
+                <span>Values from Record B</span>
+              </div>
+              {renderCompareRow("First Name", "firstName")}
+              {renderCompareRow("Last Name", "lastName")}
+              {renderCompareRow("Email", "email")}
+              {renderCompareRow("Phone", "phone")}
+              {renderCompareRow("Company", "company")}
+              {renderCompareRow("Title", "title")}
+              {renderCompareRow("Industry", "industry")}
+              {renderCompareRow("Source", "source")}
+              {renderCompareRow("Status", "status")}
+              {renderCompareRow("Estimated Value", "estimatedValue")}
+              {renderCompareRow("Country", "country")}
+              {renderCompareRow("City", "city")}
+              {renderCompareRow("Tags", "tags")}
+              {renderCompareRow("Notes", "notes")}
+            </div>
+          </div>
+        </ScrollArea>
+
+        <DialogFooter className="p-5 pt-3 shrink-0 bg-muted/20 border-t border-border/40">
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={merging}>
+            Cancel
+          </Button>
+          <Button onClick={handleMerge} disabled={merging} className="gradient-brand text-white shadow-brand animate-in fade-in">
+            {merging ? "Merging…" : "Merge Records"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+

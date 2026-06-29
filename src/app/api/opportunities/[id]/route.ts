@@ -21,6 +21,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (body.ownerId !== undefined) data.ownerId = body.ownerId;
   if (body.type !== undefined) data.type = body.type;
   if (body.lostReason !== undefined) data.lostReason = body.lostReason;
+  if (body.customerId !== undefined) data.customerId = body.customerId || null;
+  if (body.source !== undefined) data.source = body.source || null;
+  if (body.competitors !== undefined) data.competitors = body.competitors || null;
   const opp = await db.opportunity.update({ where: { id }, data });
   return NextResponse.json(opp);
 }

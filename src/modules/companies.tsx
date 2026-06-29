@@ -2,11 +2,12 @@
 
 import * as React from "react"
 import {
-  Building2, Plus, MoreHorizontal, Globe, Users, DollarSign, Trash2,
+  Building2, Plus, MoreHorizontal, Globe, Users, IndianRupee, Trash2,
   Eye, MapPin, Briefcase, Layers, Mail, Phone, Pencil, Download,
-  Target, UserPlus, Star, FileText, ExternalLink, HeartPulse, Award,
+  Target, UserPlus, Star, FileText, ExternalLink, HeartPulse, Award, Sparkles, X,
 } from "lucide-react"
 import { toast } from "sonner"
+import { motion, AnimatePresence } from "framer-motion"
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -15,9 +16,13 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction,
+} from "@/components/ui/alert-dialog"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuTrigger, DropdownMenuSeparator,
@@ -233,6 +238,9 @@ export function CompaniesModule() {
   const [editing, setEditing] = React.useState<Company | null>(null)
   const [viewing, setViewing] = React.useState<Company | null>(null)
   const [industryFilter, setIndustryFilter] = React.useState("All")
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set())
+  const [bulkDeleteOpen, setBulkDeleteOpen] = React.useState(false)
+  const [mergeOpen, setMergeOpen] = React.useState(false)
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -274,7 +282,8 @@ export function CompaniesModule() {
     const prev = companies
     setCompanies((cs) => cs.filter((c) => c.id !== id))
     try {
-      await fetch(`/api/customers/${id}`, { method: "DELETE" })
+      const res = await fetch(`/api/customers/${id}`, { method: "DELETE" })
+      if (!res.ok) throw new Error()
       toast.success("Company deleted")
     } catch {
       setCompanies(prev)
@@ -282,14 +291,51 @@ export function CompaniesModule() {
     }
   }
 
-  const exportCsv = () => {
-    if (filtered.length === 0) {
+  const bulkDelete = async () => {
+    const ids = Array.from(selectedIds)
+    if (ids.length === 0) return
+    const prev = companies
+    setCompanies((cs) => cs.filter((c) => !selectedIds.has(c.id)))
+    setBulkDeleteOpen(false)
+    setSelectedIds(new Set())
+    try {
+      const responses = await Promise.all(ids.map((id) => fetch(`/api/customers/${id}`, { method: "DELETE" })))
+      if (responses.some(r => !r.ok)) throw new Error()
+      toast.success(`${ids.length} companies deleted`)
+    } catch {
+      setCompanies(prev)
+      toast.error("Some companies could not be deleted")
+    }
+  }
+
+  const bulkChangeStatus = async (status: string) => {
+    const ids = Array.from(selectedIds)
+    if (ids.length === 0) return
+    const prev = companies
+    setCompanies((cs) => cs.map((c) => (selectedIds.has(c.id) ? { ...c, status } : c)))
+    try {
+      const responses = await Promise.all(ids.map((id) =>
+        fetch(`/api/customers/${id}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        })
+      ))
+      if (responses.some(r => !r.ok)) throw new Error()
+      toast.success(`${ids.length} companies status changed to ${status}`)
+    } catch {
+      setCompanies(prev)
+      toast.error("Failed to update status")
+    }
+  }
+
+  const exportCsv = (list = filtered) => {
+    if (list.length === 0) {
       toast.error("No companies to export")
       return
     }
-    const csv = companiesToCSV(filtered)
+    const csv = companiesToCSV(list)
     downloadFile(`companies-${new Date().toISOString().slice(0, 10)}.csv`, csv)
-    toast.success(`Exported ${filtered.length} companies to CSV`)
+    toast.success(`Exported ${list.length} companies to CSV`)
   }
 
   const handleEdit = (company: Company) => {
@@ -297,7 +343,31 @@ export function CompaniesModule() {
     setEditing(company)
   }
 
+  const allSelected = filtered.length > 0 && selectedIds.size === filtered.length
+
+  const checkboxColumn: Column<Company> = {
+    key: "__select",
+    header: "",
+    width: "36px",
+    className: "pr-0",
+    cell: (r) => (
+      <Checkbox
+        checked={selectedIds.has(r.id)}
+        onCheckedChange={(v) => {
+          setSelectedIds((s) => {
+            const n = new Set(s)
+            if (v) n.add(r.id); else n.delete(r.id)
+            return n
+          })
+        }}
+        onClick={(e) => e.stopPropagation()}
+        aria-label={`Select ${r.name}`}
+      />
+    ),
+  }
+
   const columns: Column<Company>[] = [
+    checkboxColumn,
     {
       key: "name", header: "Company", sortable: true, sortValue: (r) => r.name,
       cell: (r) => (
@@ -369,7 +439,7 @@ export function CompaniesModule() {
         icon={Building2}
         actions={
           <>
-            <Button size="sm" variant="outline" onClick={exportCsv} disabled={companies.length === 0} className="gap-1.5">
+            <Button size="sm" variant="outline" onClick={() => exportCsv()} disabled={companies.length === 0} className="gap-1.5">
               <Download className="h-4 w-4" /> Export
             </Button>
             <Button size="sm" className="gradient-brand text-white shadow-brand gap-1.5" onClick={() => setCreateOpen(true)}>
@@ -384,8 +454,74 @@ export function CompaniesModule() {
         <StatCard title="Total Companies" value={totalCompanies} icon={Building2} subtitle={`${industries.length} industries`} gradient="brand" delay={0} />
         <StatCard title="Industries" value={industries.length} icon={Briefcase} subtitle="Diverse portfolio" gradient="violet" delay={0.05} />
         <StatCard title="Total Employees" value={formatNumber(totalEmployees, true)} icon={Users} subtitle="Across all companies" gradient="teal" delay={0.1} />
-        <StatCard title="Total Revenue" value={formatCurrency(totalRevenue, "INR", true)} icon={DollarSign} change={8.6} changeLabel="vs last qtr" gradient="amber" delay={0.15} />
+        <StatCard title="Total Revenue" value={formatCurrency(totalRevenue, "INR", true)} icon={IndianRupee} change={8.6} changeLabel="vs last qtr" gradient="amber" delay={0.15} />
       </div>
+
+      {/* Bulk action bar */}
+      <AnimatePresence>
+        {selectedIds.size > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18 }}
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 my-2 animate-in fade-in zoom-in-95"
+          >
+            <span className="text-sm font-medium">
+              {selectedIds.size} selected
+            </span>
+            <div className="h-4 w-px bg-border mx-1" />
+            <Button
+              variant="ghost" size="sm" className="h-8 text-xs"
+              onClick={() => allSelected ? setSelectedIds(new Set()) : setSelectedIds(new Set(filtered.map((c) => c.id)))}
+            >
+              {allSelected ? "Clear selection" : "Select all"}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-8 text-xs gap-1.5">
+                  <ExternalLink className="h-3.5 w-3.5" /> Change status
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {STATUSES.map((s) => (
+                  <DropdownMenuItem key={s} onClick={() => bulkChangeStatus(s)}>
+                    <StatusBadge tone={companyStatusTone(s)} size="sm" dot>{s}</StatusBadge>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              variant="ghost" size="sm" className="h-8 text-xs gap-1.5"
+              onClick={() => exportCsv(filtered.filter((c) => selectedIds.has(c.id)))}
+            >
+              <Download className="h-3.5 w-3.5" /> Export selected
+            </Button>
+            {selectedIds.size === 2 && (
+              <Button
+                variant="ghost" size="sm" className="h-8 text-xs gap-1.5 text-primary hover:bg-primary/10"
+                onClick={() => setMergeOpen(true)}
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Merge selected
+              </Button>
+            )}
+            <div className="flex-1" />
+            <Button
+              variant="ghost" size="sm" className="h-8 text-xs gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+              onClick={() => setBulkDeleteOpen(true)}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete selected
+            </Button>
+            <Button
+              variant="ghost" size="icon" className="h-8 w-8"
+              onClick={() => setSelectedIds(new Set())}
+              aria-label="Clear selection"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Table */}
@@ -409,7 +545,7 @@ export function CompaniesModule() {
               emptyTitle="No companies found"
               emptyDescription="Create a new company or adjust your filters."
               toolbar={
-                <Select value={industryFilter} onValueChange={setIndustryFilter}>
+                <Select value={industryFilter} onValueChange={(v) => { setIndustryFilter(v); setSelectedIds(new Set()); }}>
                   <SelectTrigger className="h-9 w-[160px]"><SelectValue placeholder="Industry" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="All">All Industries</SelectItem>
@@ -536,6 +672,40 @@ export function CompaniesModule() {
         onNewContact={() => { setViewing(null); setRoute("contacts") }}
         onNewDeal={() => { setViewing(null); setRoute("opportunities") }}
       />
+
+      {/* Bulk delete confirmation */}
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {selectedIds.size} companies?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete the selected companies and all their associated contacts, deals, invoices, and activities. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+              onClick={bulkDelete}
+            >
+              <Trash2 className="h-4 w-4 mr-2" /> Delete {selectedIds.size} companies
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {mergeOpen && (
+        <MergeCompaniesDialog
+          open={mergeOpen}
+          onOpenChange={setMergeOpen}
+          companyA={companies.find((c) => c.id === Array.from(selectedIds)[0])!}
+          companyB={companies.find((c) => c.id === Array.from(selectedIds)[1])!}
+          onMerged={() => {
+            setSelectedIds(new Set())
+            load()
+          }}
+        />
+      )}
     </ModuleContainer>
   )
 }
@@ -649,7 +819,7 @@ function CompanyFormDialog({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label className="text-xs">Email</Label><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="info@acme.com" /></div>
-            <div className="space-y-1.5"><Label className="text-xs">Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+1 555-0100" /></div>
+            <div className="space-y-1.5"><Label className="text-xs">Phone</Label><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="+91 98765 43210" /></div>
           </div>
           <div className="space-y-1.5"><Label className="text-xs">Website</Label><Input value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} placeholder="acme.com" /></div>
           <div className="grid grid-cols-2 gap-3">
@@ -667,12 +837,12 @@ function CompanyFormDialog({
             <div className="space-y-1.5"><Label className="text-xs">GST Number</Label><Input value={form.gstNumber} onChange={(e) => setForm({ ...form, gstNumber: e.target.value })} placeholder="29ABCDE1234F1Z5" /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5"><Label className="text-xs">Country</Label><Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder="United States" /></div>
-            <div className="space-y-1.5"><Label className="text-xs">City</Label><Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="San Francisco" /></div>
+            <div className="space-y-1.5"><Label className="text-xs">Country</Label><Input value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} placeholder="India" /></div>
+            <div className="space-y-1.5"><Label className="text-xs">City</Label><Input value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder="Mumbai" /></div>
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs">Billing Address</Label>
-            <Textarea value={form.billingAddress} onChange={(e) => setForm({ ...form, billingAddress: e.target.value })} placeholder="123 Main St, San Francisco, CA 94103" rows={2} />
+            <Textarea value={form.billingAddress} onChange={(e) => setForm({ ...form, billingAddress: e.target.value })} placeholder="456 Link Road, Andheri West, Mumbai, 400053" rows={2} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5"><Label className="text-xs">Health Score (0-100)</Label><Input type="number" min={0} max={100} value={form.healthScore} onChange={(e) => setForm({ ...form, healthScore: e.target.value })} placeholder="75" /></div>
@@ -715,13 +885,13 @@ function ViewCompanyDialog({
     let cancelled = false
     setLoadingRelated(true)
     Promise.all([
-      fetch("/api/contacts").then((r) => r.ok ? r.json() : []).catch(() => []),
-      fetch("/api/opportunities").then((r) => r.ok ? r.json() : []).catch(() => []),
+      fetch(`/api/contacts?customerId=${company.id}`).then((r) => r.ok ? r.json() : []).catch(() => []),
+      fetch(`/api/opportunities?customerId=${company.id}`).then((r) => r.ok ? r.json() : []).catch(() => []),
     ])
-      .then(([allContacts, allDeals]) => {
+      .then(([companyContacts, companyDeals]) => {
         if (cancelled) return
-        setContacts((allContacts as ContactLite[]).filter((c) => c.customerId === company.id))
-        setDeals((allDeals as DealLite[]).filter((d) => d.customerId === company.id))
+        setContacts(companyContacts as ContactLite[])
+        setDeals(companyDeals as DealLite[])
       })
       .catch(() => {
         if (!cancelled) { setContacts([]); setDeals([]) }
@@ -868,7 +1038,7 @@ function ViewCompanyDialog({
                 <InfoRow icon={Layers} label="Industry" value={company.industry} />
                 <InfoRow icon={Briefcase} label="Segment" value={company.segment} />
                 <InfoRow icon={Users} label="Employees" value={company.employees ? formatNumber(company.employees) : null} />
-                <InfoRow icon={DollarSign} label="Annual Revenue" value={company.annualRevenue ? formatCurrency(company.annualRevenue, "INR", false) : null} />
+                <InfoRow icon={IndianRupee} label="Annual Revenue" value={company.annualRevenue ? formatCurrency(company.annualRevenue, "INR", false) : null} />
                 <InfoRow icon={Award} label="Lifetime Value" value={formatCurrency(company.lifetimeValue, "INR", false)} />
               </Card>
 
@@ -1062,3 +1232,263 @@ function InfoRow({
   }
   return content
 }
+
+// ============================================================
+// Merge Companies Dialog (Side-by-side comparison & merge)
+// ============================================================
+function MergeCompaniesDialog({
+  open, onOpenChange, companyA, companyB, onMerged,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  companyA: Company
+  companyB: Company
+  onMerged: () => void
+}) {
+  const [primaryId, setPrimaryId] = React.useState<string>(companyA.id)
+  const [merging, setMerging] = React.useState(false)
+
+  // Combined state of fields to keep
+  const [fields, setFields] = React.useState<Record<string, any>>({
+    name: companyA.name || "",
+    type: "Company",
+    email: companyA.email || "",
+    phone: companyA.phone || "",
+    website: companyA.website || "",
+    industry: companyA.industry || "",
+    employees: companyA.employees || 0,
+    annualRevenue: companyA.annualRevenue || 0,
+    segment: companyA.segment || "SMB",
+    status: companyA.status || "Active",
+    healthScore: companyA.healthScore || 75,
+    lifetimeValue: companyA.lifetimeValue || 0,
+    billingAddress: companyA.billingAddress || "",
+    shippingAddress: companyA.shippingAddress || "",
+    gstNumber: companyA.gstNumber || "",
+    notes: companyA.notes || "",
+    tags: companyA.tags || "",
+    ownerId: companyA.ownerId || OWNERS[0],
+  })
+
+  React.useEffect(() => {
+    if (open) {
+      setPrimaryId(companyA.id)
+      setFields({
+        name: companyA.name || "",
+        type: "Company",
+        email: companyA.email || "",
+        phone: companyA.phone || "",
+        website: companyA.website || "",
+        industry: companyA.industry || "",
+        employees: companyA.employees || 0,
+        annualRevenue: companyA.annualRevenue || 0,
+        segment: companyA.segment || "SMB",
+        status: companyA.status || "Active",
+        healthScore: companyA.healthScore || 75,
+        lifetimeValue: companyA.lifetimeValue || 0,
+        billingAddress: companyA.billingAddress || "",
+        shippingAddress: companyA.shippingAddress || "",
+        gstNumber: companyA.gstNumber || "",
+        notes: companyA.notes || "",
+        tags: companyA.tags || "",
+        ownerId: companyA.ownerId || OWNERS[0],
+      })
+    }
+  }, [open, companyA, companyB])
+
+  const duplicateId = primaryId === companyA.id ? companyB.id : companyA.id
+
+  const selectFieldSource = (key: string, value: any) => {
+    setFields((prev) => ({ ...prev, [key]: value }))
+  }
+
+  const handleMerge = async () => {
+    setMerging(true)
+    try {
+      const res = await fetch("/api/customers/merge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          primaryId,
+          duplicateId,
+          fields,
+        }),
+      })
+      if (!res.ok) throw new Error()
+      toast.success("Companies merged successfully")
+      onOpenChange(false)
+      onMerged()
+    } catch {
+      toast.error("Failed to merge companies")
+    } finally {
+      setMerging(false)
+    }
+  }
+
+  const renderCompareRow = (label: string, fieldKey: string) => {
+    const valA = (companyA as any)[fieldKey] || ""
+    const valB = (companyB as any)[fieldKey] || ""
+
+    return (
+      <div className="grid grid-cols-3 gap-3 items-center border-b border-border/40 py-2 text-xs">
+        <span className="font-semibold text-muted-foreground">{label}</span>
+        <button
+          type="button"
+          onClick={() => selectFieldSource(fieldKey, valA)}
+          className={cn(
+            "p-2 rounded text-left border transition-colors truncate",
+            fields[fieldKey] === valA
+              ? "border-primary bg-primary/5 font-medium text-primary"
+              : "border-border/60 hover:bg-muted/50"
+          )}
+        >
+          {String(valA) || <span className="italic text-muted-foreground/50">empty</span>}
+        </button>
+        <button
+          type="button"
+          onClick={() => selectFieldSource(fieldKey, valB)}
+          className={cn(
+            "p-2 rounded text-left border transition-colors truncate",
+            fields[fieldKey] === valB
+              ? "border-primary bg-primary/5 font-medium text-primary"
+              : "border-border/60 hover:bg-muted/50"
+          )}
+        >
+          {String(valB) || <span className="italic text-muted-foreground/50">empty</span>}
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
+        <DialogHeader className="p-5 pb-2 shrink-0">
+          <DialogTitle className="flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-primary" /> Merge Duplicate Companies
+          </DialogTitle>
+          <DialogDescription>
+            Select the primary company account to keep. The other company will be merged and deleted. All associated contacts, deals, tasks, activities, quotations, and orders will be moved to the primary account.
+          </DialogDescription>
+        </DialogHeader>
+
+        <ScrollArea className="flex-1 px-5 py-2">
+          <div className="space-y-4">
+            {/* Primary selection */}
+            <div className="grid grid-cols-3 gap-3 items-center bg-muted/40 p-3 rounded-lg border">
+              <span className="text-xs font-semibold text-muted-foreground">Select Primary Record</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrimaryId(companyA.id)
+                  setFields({
+                    name: companyA.name || "",
+                    type: "Company",
+                    email: companyA.email || "",
+                    phone: companyA.phone || "",
+                    website: companyA.website || "",
+                    industry: companyA.industry || "",
+                    employees: companyA.employees || 0,
+                    annualRevenue: companyA.annualRevenue || 0,
+                    segment: companyA.segment || "SMB",
+                    status: companyA.status || "Active",
+                    healthScore: companyA.healthScore || 75,
+                    lifetimeValue: companyA.lifetimeValue || 0,
+                    billingAddress: companyA.billingAddress || "",
+                    shippingAddress: companyA.shippingAddress || "",
+                    gstNumber: companyA.gstNumber || "",
+                    notes: companyA.notes || "",
+                    tags: companyA.tags || "",
+                    ownerId: companyA.ownerId || OWNERS[0],
+                  })
+                }}
+                className={cn(
+                  "p-2.5 rounded text-left border flex flex-col gap-0.5 min-w-0 transition-colors",
+                  primaryId === companyA.id
+                    ? "border-primary bg-primary/10 font-semibold text-primary"
+                    : "border-border bg-background hover:bg-muted/50"
+                )}
+              >
+                <span className="text-xs truncate font-medium">{companyA.name}</span>
+                <span className="text-[10px] text-muted-foreground truncate">{companyA.website || "No Website"}</span>
+                <span className="text-[9px] mt-1 text-primary-500 font-bold uppercase">Record A (Keep)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrimaryId(companyB.id)
+                  setFields({
+                    name: companyB.name || "",
+                    type: "Company",
+                    email: companyB.email || "",
+                    phone: companyB.phone || "",
+                    website: companyB.website || "",
+                    industry: companyB.industry || "",
+                    employees: companyB.employees || 0,
+                    annualRevenue: companyB.annualRevenue || 0,
+                    segment: companyB.segment || "SMB",
+                    status: companyB.status || "Active",
+                    healthScore: companyB.healthScore || 75,
+                    lifetimeValue: companyB.lifetimeValue || 0,
+                    billingAddress: companyB.billingAddress || "",
+                    shippingAddress: companyB.shippingAddress || "",
+                    gstNumber: companyB.gstNumber || "",
+                    notes: companyB.notes || "",
+                    tags: companyB.tags || "",
+                    ownerId: companyB.ownerId || OWNERS[0],
+                  })
+                }}
+                className={cn(
+                  "p-2.5 rounded text-left border flex flex-col gap-0.5 min-w-0 transition-colors",
+                  primaryId === companyB.id
+                    ? "border-primary bg-primary/10 font-semibold text-primary"
+                    : "border-border bg-background hover:bg-muted/50"
+                )}
+              >
+                <span className="text-xs truncate font-medium">{companyB.name}</span>
+                <span className="text-[10px] text-muted-foreground truncate">{companyB.website || "No Website"}</span>
+                <span className="text-[9px] mt-1 text-primary-500 font-bold uppercase">Record B (Keep)</span>
+              </button>
+            </div>
+
+            {/* Field comparison table */}
+            <div className="space-y-1 rounded-lg border border-border/60 bg-card p-3">
+              <div className="grid grid-cols-3 gap-3 text-[10px] uppercase font-bold text-muted-foreground border-b pb-2 mb-2">
+                <span>Field</span>
+                <span>Values from Record A</span>
+                <span>Values from Record B</span>
+              </div>
+              {renderCompareRow("Company Name", "name")}
+              {renderCompareRow("Email", "email")}
+              {renderCompareRow("Phone", "phone")}
+              {renderCompareRow("Website", "website")}
+              {renderCompareRow("Industry", "industry")}
+              {renderCompareRow("Employees", "employees")}
+              {renderCompareRow("Annual Revenue", "annualRevenue")}
+              {renderCompareRow("Segment", "segment")}
+              {renderCompareRow("Status", "status")}
+              {renderCompareRow("Health Score", "healthScore")}
+              {renderCompareRow("Lifetime Value", "lifetimeValue")}
+              {renderCompareRow("GST Number", "gstNumber")}
+              {renderCompareRow("Billing Address", "billingAddress")}
+              {renderCompareRow("Shipping Address", "shippingAddress")}
+              {renderCompareRow("Tags", "tags")}
+              {renderCompareRow("Notes", "notes")}
+              {renderCompareRow("Owner", "ownerId")}
+            </div>
+          </div>
+        </ScrollArea>
+
+        <DialogFooter className="p-5 pt-3 shrink-0 bg-muted/20 border-t border-border/40">
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={merging}>
+            Cancel
+          </Button>
+          <Button onClick={handleMerge} disabled={merging} className="gradient-brand text-white shadow-brand animate-in fade-in">
+            {merging ? "Merging…" : "Merge Companies"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+

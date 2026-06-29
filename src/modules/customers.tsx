@@ -2,13 +2,13 @@
 
 import * as React from "react"
 import {
-  UserCircle, Plus, Search, Users, DollarSign, HeartPulse, AlertTriangle,
+  UserCircle, Plus, Search, Users, IndianRupee, HeartPulse, AlertTriangle,
   Mail, Phone, Globe, MapPin, Building2, Calendar, Trash2, Star, Tag,
   TrendingUp, FileText, MoreHorizontal, Pencil, Eye, Download, Target,
   Activity as ActivityIcon, CheckSquare, Clock, ChevronRight, Quote,
-  ExternalLink, Award, Sparkles,
+  ExternalLink, Award, Sparkles, LayoutGrid, List, X,
 } from "lucide-react"
-import { motion } from "framer-motion"
+import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -18,6 +18,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Progress } from "@/components/ui/progress"
 import { Separator } from "@/components/ui/separator"
+import { Checkbox } from "@/components/ui/checkbox"
+import { DataTable, type Column } from "@/components/crm/data-table"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuTrigger, DropdownMenuSeparator,
@@ -25,6 +27,9 @@ import {
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction,
+} from "@/components/ui/alert-dialog"
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription,
 } from "@/components/ui/sheet"
@@ -219,6 +224,10 @@ export function CustomersModule() {
   const [search, setSearch] = React.useState("")
   const [segment, setSegment] = React.useState("All")
   const [status, setStatus] = React.useState("All")
+  const [view, setView] = React.useState<"grid" | "table">("grid")
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set())
+  const [bulkDeleteOpen, setBulkDeleteOpen] = React.useState(false)
+  const [mergeOpen, setMergeOpen] = React.useState(false)
 
   const load = React.useCallback(async () => {
     setLoading(true)
@@ -250,6 +259,60 @@ export function CustomersModule() {
     })
   }, [customers, segment, status, search])
 
+  const allSelected = filtered.length > 0 && selectedIds.size === filtered.length
+
+  const checkboxColumn: Column<Customer> = {
+    key: "__select",
+    header: "",
+    width: "36px",
+    className: "pr-0",
+    cell: (r) => (
+      <Checkbox
+        checked={selectedIds.has(r.id)}
+        onCheckedChange={(v) => {
+          setSelectedIds((s) => {
+            const n = new Set(s)
+            if (v) n.add(r.id); else n.delete(r.id)
+            return n
+          })
+        }}
+        onClick={(e) => e.stopPropagation()}
+        aria-label={`Select ${r.name}`}
+      />
+    ),
+  }
+
+  const tableColumns: Column<Customer>[] = [
+    checkboxColumn,
+    {
+      key: "name", header: "Customer", sortable: true, sortValue: (r) => r.name,
+      cell: (r) => (
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Avatar className="h-8 w-8 shrink-0">
+            <AvatarFallback className={cn("text-[10px] font-semibold", colorFromString(r.name))}>
+              {initials(r.name)}
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <p className="text-sm font-medium truncate">{r.name}</p>
+            <p className="text-xs text-muted-foreground truncate">{r.email || "—"}</p>
+          </div>
+        </div>
+      ),
+    },
+    { key: "type", header: "Type", sortable: true, sortValue: (r) => r.type, cell: (r) => <Badge variant="outline" className="text-[10px]">{r.type}</Badge> },
+    { key: "industry", header: "Industry", sortable: true, sortValue: (r) => r.industry || "", cell: (r) => <span className="text-sm">{r.industry || "—"}</span> },
+    { key: "segment", header: "Segment", sortable: true, sortValue: (r) => r.segment || "", cell: (r) => r.segment ? <StatusBadge tone={segmentTone(r.segment)} size="sm">{r.segment}</StatusBadge> : <span className="text-xs text-muted-foreground">—</span> },
+    { key: "healthScore", header: "Health", sortable: true, sortValue: (r) => r.healthScore, cell: (r) => (
+      <div className="flex items-center gap-2 w-24">
+        <Progress value={r.healthScore} className={cn("h-1.5 flex-1", healthProgressClass(r.healthScore))} />
+        <span className="text-xs font-semibold shrink-0">{r.healthScore}</span>
+      </div>
+    )},
+    { key: "ltv", header: "LTV", sortable: true, sortValue: (r) => r.lifetimeValue, cell: (r) => <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">{formatCurrency(r.lifetimeValue, "INR", true)}</span> },
+    { key: "status", header: "Status", sortable: true, sortValue: (r) => r.status, cell: (r) => <StatusBadge tone={customerStatusTone(r.status)} size="sm" dot>{r.status}</StatusBadge> },
+  ]
+
   // Stats
   const activeCount = customers.filter((c) => c.status === "Active").length
   const totalLTV = customers.reduce((s, c) => s + c.lifetimeValue, 0)
@@ -271,9 +334,44 @@ export function CustomersModule() {
     }
   }
 
-  const exportCsv = () => {
+  const bulkDelete = async () => {
+    const ids = Array.from(selectedIds)
+    if (ids.length === 0) return
+    const prev = customers
+    setCustomers((cs) => cs.filter((c) => !selectedIds.has(c.id)))
+    setBulkDeleteOpen(false)
+    setSelectedIds(new Set())
+    try {
+      await Promise.all(ids.map((id) => fetch(`/api/customers/${id}`, { method: "DELETE" })))
+      toast.success(`${ids.length} customer${ids.length > 1 ? "s" : ""} deleted`)
+    } catch {
+      setCustomers(prev)
+      toast.error("Some customers could not be deleted")
+    }
+  }
+
+  const bulkChangeStatus = async (status: string) => {
+    const ids = Array.from(selectedIds)
+    if (ids.length === 0) return
+    const prev = customers
+    setCustomers((cs) => cs.map((c) => (selectedIds.has(c.id) ? { ...c, status } : c)))
+    try {
+      await Promise.all(ids.map((id) =>
+        fetch(`/api/customers/${id}`, {
+          method: "PATCH", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        })
+      ))
+      toast.success(`${ids.length} customer${ids.length > 1 ? "s" : ""} status changed to ${status}`)
+    } catch {
+      setCustomers(prev)
+      toast.error("Failed to update some customers")
+    }
+  }
+
+  const exportCsv = (list = filtered) => {
     const headers = ["Name", "Type", "Email", "Phone", "Industry", "Segment", "Status", "Health", "LTV", "Revenue", "Employees", "Country", "City", "Owner", "Created"]
-    const rows = filtered.map((c) => [
+    const rows = list.map((c) => [
       c.name,
       c.type,
       c.email || "—",
@@ -316,7 +414,7 @@ export function CustomersModule() {
         icon={UserCircle}
         actions={
           <>
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={exportCsv} disabled={loading || customers.length === 0}>
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => exportCsv()} disabled={loading || customers.length === 0}>
               <Download className="h-4 w-4" /> Export
             </Button>
             <Button
@@ -333,7 +431,7 @@ export function CustomersModule() {
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard title="Active Customers" value={activeCount} icon={Users} subtitle={`${customers.length} total`} gradient="brand" delay={0} />
-        <StatCard title="Total LTV" value={formatCurrency(totalLTV, "INR", true)} icon={DollarSign} change={12.4} changeLabel="vs last qtr" gradient="amber" delay={0.05} />
+        <StatCard title="Total LTV" value={formatCurrency(totalLTV, "INR", true)} icon={IndianRupee} change={12.4} changeLabel="vs last qtr" gradient="amber" delay={0.05} />
         <StatCard title="Avg Health Score" value={avgHealth} icon={HeartPulse} subtitle="out of 100" gradient="teal" delay={0.1} />
         <StatCard title="At-Risk Accounts" value={atRiskCount} icon={AlertTriangle} subtitle="Health < 50" gradient="rose" delay={0.15} />
       </div>
@@ -367,16 +465,109 @@ export function CustomersModule() {
               </SelectContent>
             </Select>
           </div>
+          <div className="flex-1" />
+          <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-0.5 shrink-0">
+            <Button
+              variant={view === "grid" ? "secondary" : "ghost"} size="sm" className="h-8 w-8 p-0"
+              onClick={() => setView("grid")} aria-label="Grid view"
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </Button>
+            <Button
+              variant={view === "table" ? "secondary" : "ghost"} size="sm" className="h-8 w-8 p-0"
+              onClick={() => setView("table")} aria-label="Table view"
+            >
+              <List className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
       </Card>
 
-      {/* Grid */}
+      {/* Bulk action bar (table view only) */}
+      <AnimatePresence>
+        {view === "table" && selectedIds.size > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.18 }}
+            className="flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 animate-in fade-in zoom-in-95"
+          >
+            <span className="text-sm font-medium">
+              {selectedIds.size} selected
+            </span>
+            <div className="h-4 w-px bg-border mx-1" />
+            <Button
+              variant="ghost" size="sm" className="h-8 text-xs"
+              onClick={() => allSelected ? setSelectedIds(new Set()) : setSelectedIds(new Set(filtered.map((c) => c.id)))}
+            >
+              {allSelected ? "Clear selection" : "Select all"}
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="h-8 text-xs gap-1.5">
+                  <ExternalLink className="h-3.5 w-3.5" /> Change status
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {STATUSES.map((s) => (
+                  <DropdownMenuItem key={s} onClick={() => bulkChangeStatus(s)}>
+                    <StatusBadge tone={customerStatusTone(s)} size="sm" dot>{s}</StatusBadge>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              variant="ghost" size="sm" className="h-8 text-xs gap-1.5"
+              onClick={() => exportCsv(filtered.filter((c) => selectedIds.has(c.id)))}
+            >
+              <Download className="h-3.5 w-3.5" /> Export selected
+            </Button>
+            {selectedIds.size === 2 && (
+              <Button
+                variant="ghost" size="sm" className="h-8 text-xs gap-1.5 text-primary hover:bg-primary/10"
+                onClick={() => setMergeOpen(true)}
+              >
+                <Sparkles className="h-3.5 w-3.5" /> Merge selected
+              </Button>
+            )}
+            <div className="flex-1" />
+            <Button
+              variant="ghost" size="sm" className="h-8 text-xs gap-1.5 text-rose-600 hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+              onClick={() => setBulkDeleteOpen(true)}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete selected
+            </Button>
+            <Button
+              variant="ghost" size="icon" className="h-8 w-8"
+              onClick={() => setSelectedIds(new Set())}
+              aria-label="Clear selection"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Grid or Table Representation */}
       {loading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-56 rounded-xl" />
-          ))}
-        </div>
+        view === "grid" ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <Skeleton key={i} className="h-56 rounded-xl" />
+            ))}
+          </div>
+        ) : (
+          <div className="rounded-xl border border-border/60 overflow-hidden bg-card">
+            <DataTable
+              columns={tableColumns}
+              data={[]}
+              searchPlaceholder="Search customers…"
+              pageSize={10}
+              loading={true}
+            />
+          </div>
+        )
       ) : filtered.length === 0 ? (
         <Card>
           <CardContent className="py-12">
@@ -392,7 +583,7 @@ export function CustomersModule() {
             />
           </CardContent>
         </Card>
-      ) : (
+      ) : view === "grid" ? (
         <motion.div
           className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
           initial="hidden"
@@ -409,6 +600,32 @@ export function CustomersModule() {
             />
           ))}
         </motion.div>
+      ) : (
+        <div className="rounded-xl border border-border/60 overflow-hidden bg-card">
+          <DataTable
+            columns={tableColumns}
+            data={filtered}
+            searchPlaceholder="Search customers…"
+            pageSize={10}
+            loading={loading}
+            onRowClick={(c) => setSelected(c)}
+            rowActions={(c) => (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="h-7 w-7"><MoreHorizontal className="h-4 w-4" /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-40">
+                  <DropdownMenuItem onClick={() => setSelected(c)}><Eye className="h-3.5 w-3.5 mr-2" /> View 360° Profile</DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => openEdit(c)}><Pencil className="h-3.5 w-3.5 mr-2" /> Edit</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem className="text-rose-600" onClick={() => deleteCustomer(c.id)}>
+                    <Trash2 className="h-3.5 w-3.5 mr-2" /> Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          />
+        </div>
       )}
 
       {/* 360° profile sheet */}
@@ -427,6 +644,40 @@ export function CustomersModule() {
         customer={editing}
         onSaved={load}
       />
+
+      {/* Bulk delete confirmation */}
+      <AlertDialog open={bulkDeleteOpen} onOpenChange={setBulkDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {selectedIds.size} customer{selectedIds.size > 1 ? "s" : ""}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete the selected customer{selectedIds.size > 1 ? "s" : ""} and all associated contacts, opportunities, and invoices. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-rose-600 hover:bg-rose-700 text-white"
+              onClick={bulkDelete}
+            >
+              <Trash2 className="h-4 w-4 mr-2" /> Delete {selectedIds.size} customer{selectedIds.size > 1 ? "s" : ""}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {mergeOpen && (
+        <MergeCustomersDialog
+          open={mergeOpen}
+          onOpenChange={setMergeOpen}
+          customerA={customers.find((c) => c.id === Array.from(selectedIds)[0])!}
+          customerB={customers.find((c) => c.id === Array.from(selectedIds)[1])!}
+          onMerged={() => {
+            setSelectedIds(new Set())
+            load()
+          }}
+        />
+      )}
     </ModuleContainer>
   )
 }
@@ -607,17 +858,17 @@ function Customer360Sheet({
     setLoading(true)
     try {
       const [cRes, dRes, aRes, qRes, tRes] = await Promise.all([
-        fetch("/api/contacts").then((r) => r.ok ? r.json() : []).catch(() => []),
-        fetch("/api/opportunities").then((r) => r.ok ? r.json() : []).catch(() => []),
-        fetch("/api/activities").then((r) => r.ok ? r.json() : []).catch(() => []),
-        fetch("/api/quotations").then((r) => r.ok ? r.json() : []).catch(() => []),
-        fetch("/api/tasks").then((r) => r.ok ? r.json() : []).catch(() => []),
+        fetch(`/api/contacts?customerId=${customer.id}`).then((r) => r.ok ? r.json() : []).catch(() => []),
+        fetch(`/api/opportunities?customerId=${customer.id}`).then((r) => r.ok ? r.json() : []).catch(() => []),
+        fetch(`/api/activities?customerId=${customer.id}`).then((r) => r.ok ? r.json() : []).catch(() => []),
+        fetch(`/api/quotations?customerId=${customer.id}`).then((r) => r.ok ? r.json() : []).catch(() => []),
+        fetch(`/api/tasks?customerId=${customer.id}`).then((r) => r.ok ? r.json() : []).catch(() => []),
       ])
-      setContacts((cRes as Contact[]).filter((c) => c.customerId === customer.id))
-      setDeals((dRes as DealLite[]).filter((d) => d.customerId === customer.id))
-      setActivities((aRes as ActivityLite[]).filter((a) => a.customerId === customer.id))
-      setQuotations((qRes as QuotationLite[]).filter((q) => q.customerId === customer.id))
-      setTasks((tRes as TaskLite[]).filter((t) => t.customerId === customer.id))
+      setContacts(cRes as Contact[])
+      setDeals(dRes as DealLite[])
+      setActivities(aRes as ActivityLite[])
+      setQuotations(qRes as QuotationLite[])
+      setTasks(tRes as TaskLite[])
     } catch {
       toast.error("Failed to load related data")
     } finally {
@@ -901,7 +1152,7 @@ function OverviewTab({ customer, tags }: { customer: Customer; tags: string[] })
 
       {/* Quick stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        <StatMini icon={DollarSign} label="LTV" value={formatCurrency(customer.lifetimeValue, "INR", true)} tone="text-emerald-600 dark:text-emerald-400" />
+        <StatMini icon={IndianRupee} label="LTV" value={formatCurrency(customer.lifetimeValue, "INR", true)} tone="text-emerald-600 dark:text-emerald-400" />
         <StatMini icon={Award} label="Segment" value={customer.segment || "—"} />
         <StatMini icon={TrendingUp} label="Status" value={customer.status} />
         <StatMini icon={Star} label="Owner" value={customer.ownerId || "Unassigned"} />
@@ -916,7 +1167,7 @@ function OverviewTab({ customer, tags }: { customer: Customer; tags: string[] })
           <InfoRow icon={Globe} label="Website" value={customer.website} />
           <InfoRow icon={MapPin} label="Location" value={[customer.city, customer.country].filter(Boolean).join(", ") || null} />
           <InfoRow icon={Users} label="Employees" value={customer.employees ? customer.employees.toLocaleString() : null} />
-          <InfoRow icon={DollarSign} label="Annual Revenue" value={customer.annualRevenue ? formatCurrency(customer.annualRevenue) : null} />
+          <InfoRow icon={IndianRupee} label="Annual Revenue" value={customer.annualRevenue ? formatCurrency(customer.annualRevenue, "INR", true) : null} />
         </div>
       </div>
 
@@ -1090,7 +1341,7 @@ function DealsTab({ deals, onNew, onOpenDeal }: { deals: DealLite[]; onNew: () =
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-2">
         <StatMini icon={Target} label="Total Deals" value={String(deals.length)} />
-        <StatMini icon={DollarSign} label="Total Value" value={formatCurrency(totalValue, "INR", true)} tone="text-emerald-600 dark:text-emerald-400" />
+        <StatMini icon={IndianRupee} label="Total Value" value={formatCurrency(totalValue, "INR", true)} tone="text-emerald-600 dark:text-emerald-400" />
         <StatMini icon={Award} label="Won Value" value={formatCurrency(wonValue, "INR", true)} tone="text-emerald-600 dark:text-emerald-400" />
       </div>
       <div className="space-y-2">
@@ -1187,7 +1438,7 @@ function QuotationsTab({ quotations, onNew, onOpenQuote }: { quotations: Quotati
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-2">
         <StatMini icon={FileText} label="Total Quotes" value={String(quotations.length)} />
-        <StatMini icon={DollarSign} label="Quoted" value={formatCurrency(totalValue, "INR", true)} />
+        <StatMini icon={IndianRupee} label="Quoted" value={formatCurrency(totalValue, "INR", true)} />
         <StatMini icon={Award} label="Accepted" value={formatCurrency(acceptedValue, "INR", true)} tone="text-emerald-600 dark:text-emerald-400" />
       </div>
       <div className="space-y-2">
@@ -1681,3 +1932,238 @@ function LogActivityDialog({
     </Dialog>
   )
 }
+
+// ============================================================
+// Merge Customers Dialog (Side-by-side comparison & merge)
+// ============================================================
+function MergeCustomersDialog({
+  open, onOpenChange, customerA, customerB, onMerged,
+}: {
+  open: boolean
+  onOpenChange: (v: boolean) => void
+  customerA: Customer
+  customerB: Customer
+  onMerged: () => void
+}) {
+  const [primaryId, setPrimaryId] = React.useState<string>(customerA.id)
+  const [merging, setMerging] = React.useState(false)
+
+  // Combined state of fields to keep
+  const [fields, setFields] = React.useState<Record<string, any>>({
+    name: customerA.name || "",
+    type: customerA.type || "Company",
+    email: customerA.email || "",
+    phone: customerA.phone || "",
+    website: customerA.website || "",
+    industry: customerA.industry || "",
+    employees: customerA.employees || 0,
+    annualRevenue: customerA.annualRevenue || 0,
+    segment: customerA.segment || "SMB",
+    status: customerA.status || "Active",
+    healthScore: customerA.healthScore || 75,
+    lifetimeValue: customerA.lifetimeValue || 0,
+    billingAddress: customerA.billingAddress || "",
+    shippingAddress: customerA.shippingAddress || "",
+    gstNumber: customerA.gstNumber || "",
+    notes: customerA.notes || "",
+    tags: customerA.tags || "",
+    ownerId: customerA.ownerId || OWNERS[0],
+  })
+
+  const duplicateId = primaryId === customerA.id ? customerB.id : customerA.id
+
+  const selectFieldSource = (key: string, value: any) => {
+    setFields((prev) => ({ ...prev, [key]: value }))
+  }
+
+  const handleMerge = async () => {
+    setMerging(true)
+    try {
+      const res = await fetch("/api/customers/merge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          primaryId,
+          duplicateId,
+          fields,
+        }),
+      })
+      if (!res.ok) throw new Error()
+      toast.success("Customers merged successfully")
+      onOpenChange(false)
+      onMerged()
+    } catch {
+      toast.error("Failed to merge customers")
+    } finally {
+      setMerging(false)
+    }
+  }
+
+  const renderCompareRow = (label: string, fieldKey: string) => {
+    const valA = (customerA as any)[fieldKey] || ""
+    const valB = (customerB as any)[fieldKey] || ""
+
+    return (
+      <div className="grid grid-cols-3 gap-3 items-center border-b border-border/40 py-2 text-xs">
+        <span className="font-semibold text-muted-foreground">{label}</span>
+        <button
+          type="button"
+          onClick={() => selectFieldSource(fieldKey, valA)}
+          className={cn(
+            "p-2 rounded text-left border transition-colors truncate",
+            fields[fieldKey] === valA
+              ? "border-primary bg-primary/5 font-medium text-primary"
+              : "border-border/60 hover:bg-muted/50"
+          )}
+        >
+          {String(valA) || <span className="italic text-muted-foreground/50">empty</span>}
+        </button>
+        <button
+          type="button"
+          onClick={() => selectFieldSource(fieldKey, valB)}
+          className={cn(
+            "p-2 rounded text-left border transition-colors truncate",
+            fields[fieldKey] === valB
+              ? "border-primary bg-primary/5 font-medium text-primary"
+              : "border-border/60 hover:bg-muted/50"
+          )}
+        >
+          {String(valB) || <span className="italic text-muted-foreground/50">empty</span>}
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] flex flex-col p-0 overflow-hidden">
+        <DialogHeader className="p-5 pb-2 shrink-0">
+          <DialogTitle className="flex items-center gap-2">
+            <Sparkles className="h-5 w-5 text-primary" /> Merge Duplicate Customers
+          </DialogTitle>
+          <DialogDescription>
+            Select the primary customer account to preserve. The other account will be merged and deleted. All associated contacts, deals, tasks, activities, quotations, and orders will be moved to the primary account.
+          </DialogDescription>
+        </DialogHeader>
+
+        <ScrollArea className="flex-1 px-5 py-2">
+          <div className="space-y-4">
+            {/* Primary selection */}
+            <div className="grid grid-cols-3 gap-3 items-center bg-muted/40 p-3 rounded-lg border">
+              <span className="text-xs font-semibold text-muted-foreground">Select Primary Record</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrimaryId(customerA.id)
+                  setFields({
+                    name: customerA.name || "",
+                    type: customerA.type || "Company",
+                    email: customerA.email || "",
+                    phone: customerA.phone || "",
+                    website: customerA.website || "",
+                    industry: customerA.industry || "",
+                    employees: customerA.employees || 0,
+                    annualRevenue: customerA.annualRevenue || 0,
+                    segment: customerA.segment || "SMB",
+                    status: customerA.status || "Active",
+                    healthScore: customerA.healthScore || 75,
+                    lifetimeValue: customerA.lifetimeValue || 0,
+                    billingAddress: customerA.billingAddress || "",
+                    shippingAddress: customerA.shippingAddress || "",
+                    gstNumber: customerA.gstNumber || "",
+                    notes: customerA.notes || "",
+                    tags: customerA.tags || "",
+                    ownerId: customerA.ownerId || OWNERS[0],
+                  })
+                }}
+                className={cn(
+                  "p-2.5 rounded text-left border flex flex-col gap-0.5 min-w-0 transition-colors",
+                  primaryId === customerA.id
+                    ? "border-primary bg-primary/10 font-semibold text-primary"
+                    : "border-border bg-background hover:bg-muted/50"
+                )}
+              >
+                <span className="text-xs truncate font-medium">{customerA.name}</span>
+                <span className="text-[10px] text-muted-foreground truncate">{customerA.email || "No Email"}</span>
+                <span className="text-[9px] mt-1 text-primary-500 font-bold uppercase">Record A (Keep)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrimaryId(customerB.id)
+                  setFields({
+                    name: customerB.name || "",
+                    type: customerB.type || "Company",
+                    email: customerB.email || "",
+                    phone: customerB.phone || "",
+                    website: customerB.website || "",
+                    industry: customerB.industry || "",
+                    employees: customerB.employees || 0,
+                    annualRevenue: customerB.annualRevenue || 0,
+                    segment: customerB.segment || "SMB",
+                    status: customerB.status || "Active",
+                    healthScore: customerB.healthScore || 75,
+                    lifetimeValue: customerB.lifetimeValue || 0,
+                    billingAddress: customerB.billingAddress || "",
+                    shippingAddress: customerB.shippingAddress || "",
+                    gstNumber: customerB.gstNumber || "",
+                    notes: customerB.notes || "",
+                    tags: customerB.tags || "",
+                    ownerId: customerB.ownerId || OWNERS[0],
+                  })
+                }}
+                className={cn(
+                  "p-2.5 rounded text-left border flex flex-col gap-0.5 min-w-0 transition-colors",
+                  primaryId === customerB.id
+                    ? "border-primary bg-primary/10 font-semibold text-primary"
+                    : "border-border bg-background hover:bg-muted/50"
+                )}
+              >
+                <span className="text-xs truncate font-medium">{customerB.name}</span>
+                <span className="text-[10px] text-muted-foreground truncate">{customerB.email || "No Email"}</span>
+                <span className="text-[9px] mt-1 text-primary-500 font-bold uppercase">Record B (Keep)</span>
+              </button>
+            </div>
+
+            {/* Field comparison table */}
+            <div className="space-y-1 rounded-lg border border-border/60 bg-card p-3">
+              <div className="grid grid-cols-3 gap-3 text-[10px] uppercase font-bold text-muted-foreground border-b pb-2 mb-2">
+                <span>Field</span>
+                <span>Values from Record A</span>
+                <span>Values from Record B</span>
+              </div>
+              {renderCompareRow("Customer Name", "name")}
+              {renderCompareRow("Type", "type")}
+              {renderCompareRow("Email", "email")}
+              {renderCompareRow("Phone", "phone")}
+              {renderCompareRow("Website", "website")}
+              {renderCompareRow("Industry", "industry")}
+              {renderCompareRow("Employees", "employees")}
+              {renderCompareRow("Annual Revenue", "annualRevenue")}
+              {renderCompareRow("Segment", "segment")}
+              {renderCompareRow("Status", "status")}
+              {renderCompareRow("Health Score", "healthScore")}
+              {renderCompareRow("Lifetime Value", "lifetimeValue")}
+              {renderCompareRow("GST Number", "gstNumber")}
+              {renderCompareRow("Billing Address", "billingAddress")}
+              {renderCompareRow("Shipping Address", "shippingAddress")}
+              {renderCompareRow("Tags", "tags")}
+              {renderCompareRow("Notes", "notes")}
+              {renderCompareRow("Owner", "ownerId")}
+            </div>
+          </div>
+        </ScrollArea>
+
+        <DialogFooter className="p-5 pt-3 shrink-0 bg-muted/20 border-t border-border/40">
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={merging}>
+            Cancel
+          </Button>
+          <Button onClick={handleMerge} disabled={merging} className="gradient-brand text-white shadow-brand">
+            {merging ? "Merging…" : "Merge Customers"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+

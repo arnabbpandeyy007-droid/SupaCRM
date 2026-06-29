@@ -1,12 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
-export async function GET() {
-  const opportunities = await db.opportunity.findMany({
-    include: { customer: true },
-    orderBy: { createdAt: "desc" },
-  });
-  return NextResponse.json(opportunities);
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const customerId = searchParams.get("customerId");
+
+    const opportunities = await db.opportunity.findMany({
+      where: {
+        ...(customerId ? { customerId } : {}),
+      },
+      include: { customer: true },
+      orderBy: { createdAt: "desc" },
+    });
+    return NextResponse.json(opportunities);
+  } catch (error) {
+    console.error("Opportunities GET error:", error);
+    return NextResponse.json({ error: "Failed to load opportunities" }, { status: 500 });
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -16,6 +27,7 @@ export async function POST(req: NextRequest) {
       title: body.title,
       customerId: body.customerId || null,
       value: body.value ?? 0,
+      currency: body.currency || "INR",
       stage: body.stage || "Prospecting",
       probability: body.probability ?? 10,
       expectedClose: body.expectedClose || null,

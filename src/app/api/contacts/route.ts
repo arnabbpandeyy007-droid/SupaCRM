@@ -1,13 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
-// GET /api/contacts — list all contacts (includes customer relation)
-export async function GET() {
-  const contacts = await db.contact.findMany({
-    orderBy: { createdAt: "desc" },
-    include: { customer: true },
-  });
-  return NextResponse.json(contacts);
+// GET /api/contacts — list all contacts (includes customer relation, optional customerId filter)
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const customerId = searchParams.get("customerId");
+
+    const contacts = await db.contact.findMany({
+      where: {
+        ...(customerId ? { customerId } : {}),
+      },
+      orderBy: { createdAt: "desc" },
+      include: { customer: true },
+    });
+    return NextResponse.json(contacts);
+  } catch (error) {
+    console.error("Contacts GET error:", error);
+    return NextResponse.json({ error: "Failed to load contacts" }, { status: 500 });
+  }
 }
 
 // POST /api/contacts — create a new contact
