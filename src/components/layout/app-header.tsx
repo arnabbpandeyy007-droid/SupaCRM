@@ -63,7 +63,7 @@ export function AppHeader() {
       {/* Search / Command */}
       <button
         onClick={() => setCommandOpen(true)}
-        className="group relative ml-auto flex h-9 w-full max-w-md items-center gap-2 rounded-lg border border-border/60 bg-muted/40 px-3 text-sm text-muted-foreground transition-all hover:border-border hover:bg-muted/60 md:ml-4"
+        className="group relative ml-auto flex h-9 w-full max-w-md items-center gap-2 rounded-lg border border-border bg-muted/50 px-3 text-sm text-foreground/70 transition-all hover:border-primary/40 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 md:ml-4"
       >
         <Search className="h-4 w-4 shrink-0" />
         <span className="flex-1 text-left truncate">Search or jump to…</span>
@@ -129,13 +129,13 @@ export function AppHeader() {
         {/* Profile */}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="ml-1 flex items-center gap-2 rounded-lg p-1 pr-2 transition-colors hover:bg-muted">
-              <Avatar className="h-8 w-8 border border-border">
+            <button className="ml-1 flex items-center gap-2.5 rounded-lg p-1 pr-2.5 transition-colors hover:bg-muted">
+              <Avatar className="h-8 w-8 border border-border shrink-0">
                 <AvatarFallback className="gradient-brand text-white text-xs font-semibold">SC</AvatarFallback>
               </Avatar>
-              <div className="hidden lg:block text-left">
+              <div className="hidden lg:block text-left py-0.5">
                 <p className="text-xs font-semibold leading-tight">Sarah Chen</p>
-                <p className="text-[10px] text-muted-foreground leading-tight">Sales Director</p>
+                <p className="text-[10px] text-muted-foreground leading-tight mt-0.5">Sales Director</p>
               </div>
             </button>
           </DropdownMenuTrigger>

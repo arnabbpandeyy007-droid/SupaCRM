@@ -8,7 +8,7 @@ import {
 import {
   DollarSign, Target, Users, TrendingUp, Activity, CheckCircle2,
   AlertCircle, Sparkles, ArrowUpRight, Phone, Mail, Calendar,
-  MessageSquare, FileText, UserPlus, Zap, Trophy, Clock,
+  MessageSquare, FileText, UserPlus, Zap, Trophy, Clock, Star,
 } from "lucide-react"
 import { motion } from "framer-motion"
 import { formatDistanceToNow, isToday, isTomorrow, isPast } from "date-fns"
@@ -100,18 +100,18 @@ export function DashboardModule() {
                 {new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
               </span>
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold">Good morning, Sarah 👋</h2>
-            <p className="text-sm text-white/80 max-w-lg">
-              You have <span className="font-semibold text-white">{kpis.openTasks} open tasks</span>,{" "}
-              <span className="font-semibold text-white">{kpis.newLeads} new leads</span>, and{" "}
-              <span className="font-semibold text-white">{formatCurrency(kpis.pipelineValue)} in pipeline</span> today.
+            <h2 className="text-xl sm:text-2xl font-bold">Good morning, Sarah</h2>
+            <p className="text-sm text-white/90 max-w-lg">
+              You have <span className="font-bold text-white">{kpis.openTasks} open tasks</span>,{" "}
+              <span className="font-bold text-white">{kpis.newLeads} new leads</span>, and{" "}
+              <span className="font-bold text-white">{formatCurrency(kpis.pipelineValue)} in pipeline</span> today.
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="secondary" size="sm" className="bg-white/15 text-white border-0 hover:bg-white/25 backdrop-blur-sm" onClick={() => setRoute("ai-assistant")}>
+            <Button variant="secondary" size="sm" className="bg-white/20 text-white border border-white/20 hover:bg-white/30 backdrop-blur-sm font-medium" onClick={() => setRoute("ai-assistant")}>
               <Sparkles className="h-4 w-4 mr-1.5" /> AI Insights
             </Button>
-            <Button size="sm" className="bg-white text-emerald-700 hover:bg-white/90" onClick={() => setRoute("leads")}>
+            <Button size="sm" className="bg-white text-emerald-700 hover:bg-white/90 font-semibold shadow-sm" onClick={() => setRoute("leads")}>
               <UserPlus className="h-4 w-4 mr-1.5" /> Add Lead
             </Button>
           </div>
@@ -128,10 +128,10 @@ export function DashboardModule() {
 
       {/* Secondary KPIs */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <StatCard title="New Leads" value={kpis.newLeads} icon={UserPlus} subtitle={`${kpis.qualifiedLeads} qualified`} gradient="rose" delay={0.2} />
+        <StatCard title="New Leads" value={kpis.newLeads} icon={UserPlus} subtitle={`${kpis.qualifiedLeads} qualified`} gradient="info" delay={0.2} />
         <StatCard title="Open Tasks" value={kpis.openTasks} icon={CheckCircle2} subtitle="Due this week" gradient="amber" delay={0.25} />
-        <StatCard title="Open Tickets" value={kpis.openTickets} icon={AlertCircle} subtitle="Needs attention" gradient="violet" delay={0.3} />
-        <StatCard title="Avg Lead Score" value={kpis.avgLeadScore} icon={Zap} subtitle="out of 100" gradient="brand" delay={0.35} />
+        <StatCard title="Open Tickets" value={kpis.openTickets} icon={AlertCircle} subtitle="Needs attention" gradient="rose" delay={0.3} />
+        <StatCard title="Avg Lead Score" value={kpis.avgLeadScore} icon={Star} subtitle="out of 100" gradient="brand" delay={0.35} />
       </div>
 
       {/* Charts row */}
@@ -199,8 +199,8 @@ export function DashboardModule() {
                 </PieChart>
               </ResponsiveContainer>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-2xl font-bold">{kpis.monthlyAttainment}%</span>
-                <span className="text-[10px] text-muted-foreground uppercase tracking-wide">attained</span>
+                <span className="text-2xl font-bold text-foreground">{kpis.monthlyAttainment}%</span>
+                <span className="text-[10px] text-muted-foreground/80 uppercase tracking-wide font-medium">attained</span>
               </div>
             </div>
             <div className="mt-3 w-full space-y-1 text-center">
